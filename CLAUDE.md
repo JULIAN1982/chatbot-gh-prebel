@@ -90,6 +90,10 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 
 - Historial de los últimos `HISTORY_MAX_TURNS` mensajes por usuario. En WhatsApp el usuario se identifica por su número, y en la web por un ID de sesión del navegador.
 - También guarda el tipo de personal y la fecha del primer contacto (para calcular `es_recurrente`).
+- **`es_recurrente` = el primer contacto fue en un día anterior** (hora de Colombia, UTC-5). Varias preguntas el mismo día no cuentan como recurrencia. Aprobado por el usuario como **propuesta**; Gestión Humana debe validarla (anotada en `docs/brechas_documentacion.md`, propuesta A).
+- El usuario se guarda solo como **huella anónima** (HMAC-SHA256 con `USER_ID_SALT`), la misma que irá a `telefono_id`. Nunca se guarda el teléfono.
+- `HISTORY_MAX_TURNS=6` = 6 mensajes (3 preguntas con su respuesta). Se guarda la respuesta sin el bloque JSON ni el aviso, y la pregunta sin el bloque [Contexto]. Los mensajes de error técnico no se guardan.
+- Desde el paso 6, la pregunta se guardará ya enmascarada (cédulas y teléfonos).
 - "Salir y borrar mis datos" (web) borra el historial y la sesión. Las métricas ya están anonimizadas y se conservan. Antes de borrar, el botón pide confirmación con este texto exacto: **"Se borrará tu conversación. Solo se conservan estadísticas anónimas de uso."**
 
 ### Métricas (SQL Server, con respaldo en archivo)
@@ -212,7 +216,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 2 | Conexión al modelo (`llm_client.py`) | ✅ Hecho (ping OK con Claude Haiku 5.5) |
 | 3 | Cerebro mínimo + JSON de clasificación (`formato_salida.md`) + caché de prompt | ✅ Hecho (5 pruebas reales OK; falta verificar en vivo la regla de contextos y el caché) |
 | 4 | Banco de preguntas de prueba + comparación Claude Haiku 5.5 vs. Gemma 4 31B | ✅ Hecho (Haiku 5.5 elegido; 6/6 en la repetición con 2500 tokens) |
-| 5 | Memoria SQLite + tipo de personal + sede + recurrencia | Pendiente |
+| 5 | Memoria SQLite + tipo de personal + sede + recurrencia | ✅ Hecho (49 pruebas OK y prueba en vivo del usuario OK) |
 | 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | Pendiente |
 | 7 | Formato por canal + aviso final | Pendiente |
 | 8 | Métricas SQL Server + respaldo + vistas | Pendiente |

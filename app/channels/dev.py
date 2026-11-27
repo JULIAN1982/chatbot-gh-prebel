@@ -6,19 +6,31 @@ también la clasificación y los datos técnicos, que el usuario final nunca ve.
 
 from functools import lru_cache
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.brain.assistant import Assistant
 from app.brain.schemas import Channel, Classification, Site, StaffType
+from app.config import get_settings
+from app.storage.history import HistoryStore
+from app.storage.user_id import hash_user_id
 
 router = APIRouter(prefix="/dev", tags=["Pruebas (solo desarrollo)"])
 
 
 @lru_cache
 def get_assistant() -> Assistant:
-    """Crea el cerebro una sola vez (carga instrucciones y documentos)."""
-    return Assistant()
+    """Crea el cerebro una sola vez (carga instrucciones, documentos e historial)."""
+    settings = get_settings()
+    history = HistoryStore(settings.history_db_file, settings.history_max_turns)
+    return Assistant(history=history, user_id_salt=settings.user_id_salt.get_secret_value())
+
+
+def _require_salt() -> str:
+    salt = get_settings().user_id_salt.get_secret_value()
+    if not salt:
+        raise HTTPException(400, "Falta USER_ID_SALT en el .env (ver .env.example).")
+    return salt
 
 
 class AskRequest(BaseModel):
@@ -26,6 +38,12 @@ class AskRequest(BaseModel):
     channel: Channel = Channel.WEB
     staff_type: StaffType | None = None
     site: Site | None = None
+    user_id: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Teléfono o ID de sesión de prueba. Si lo pones, el bot recuerda la conversación.",
+        examples=["prueba-1"],
+    )
 
 
 class AskResponse(BaseModel):
@@ -39,12 +57,21 @@ class AskResponse(BaseModel):
     cache_write_tokens: int | None = Field(description="Tokens de entrada escritos en el caché en esta consulta.")
     cost_usd: float | None = Field(description="Costo de la consulta en USD, según OpenRouter.")
     errors: list[str]
+    user_key: str | None = Field(description="Huella anónima del usuario (lo que irá a telefono_id).")
+    is_returning: bool | None = Field(description="es_recurrente: su primer contacto fue en un día anterior.")
+    staff_type: StaffType | None = Field(description="Tipo de personal usado (enviado o recordado).")
+    site: Site | None = Field(description="Sede usada (enviada o recordada).")
+    history_messages: int = Field(description="Mensajes anteriores que se enviaron al modelo.")
 
 
 @router.post("/ask", response_model=AskResponse)
 def ask(body: AskRequest, assistant: Assistant = Depends(get_assistant)) -> AskResponse:
     """Hace una pregunta al cerebro y devuelve la respuesta con su clasificación."""
-    reply = assistant.answer(body.question, body.channel, body.staff_type, body.site)
+    if body.user_id:
+        _require_salt()
+    reply = assistant.answer(
+        body.question, body.channel, body.staff_type, body.site, user_id=body.user_id
+    )
     return AskResponse(
         answer=reply.text,
         classification=reply.classification,
@@ -56,4 +83,17 @@ def ask(body: AskRequest, assistant: Assistant = Depends(get_assistant)) -> AskR
         cache_write_tokens=reply.cache_write_tokens,
         cost_usd=reply.cost_usd,
         errors=reply.errors,
+        user_key=reply.user_key,
+        is_returning=reply.is_returning,
+        staff_type=reply.staff_type,
+        site=reply.site,
+        history_messages=reply.history_messages,
     )
+
+
+@router.delete("/history/{user_id}")
+def forget(user_id: str) -> dict[str, bool]:
+    """Borra la conversación y el perfil de un usuario (como "Salir y borrar mis datos")."""
+    settings = get_settings()
+    store = HistoryStore(settings.history_db_file, settings.history_max_turns)
+    return {"deleted": store.delete_user(hash_user_id(user_id, _require_salt()))}

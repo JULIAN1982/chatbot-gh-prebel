@@ -63,5 +63,14 @@ En `Vinculación_y_nomina_20260310.md`, sección "2. Requisitos retiro de cesant
 | 6 | Se menciona la Prebelnet varias veces (certificados, vacaciones, incapacidades), pero ningún documento incluye su enlace. | Varios |
 | 7 | El glosario no tiene título y varias definiciones se dirigen a líderes ("Como líder, tu misión…"). Conviene confirmar si el chatbot debe responder esos temas a todos los empleados. | *Glosario Business Partner* |
 | 8 | Los "Personal Practicante" solo aparecen en un contacto de *Auxilios*. Conviene confirmar si los practicantes son un tipo de personal aparte. | *Auxilios* |
+| 9 | El glosario nombra a las Business Partner (Nathalia León y Laura Jaramillo), pero no da su correo ni su teléfono. El acceso rápido "Mi BP" solo puede mostrar el nombre. | *Glosario Business Partner* |
+
+---
+
+## Propuestas del chatbot para que Gestión Humana valide
+
+| # | Propuesta | Por qué |
+|---|---|---|
+| A | **Usuario recurrente** (`es_recurrente`) = la persona tuvo su primer contacto con el chatbot **en un día anterior** (hora de Colombia). Varias preguntas el mismo día cuentan como una sola visita. | Si contara cualquier interacción previa, la segunda pregunta de una misma conversación ya saldría como "recurrente" y el indicador no mostraría quién vuelve. |
 
 Mientras Gestión Humana responde, **los documentos originales no se modifican**. El chatbot seguirá usando el texto tal como está.

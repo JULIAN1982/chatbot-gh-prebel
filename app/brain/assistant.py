@@ -1,11 +1,12 @@
 """Orquestador del cerebro: recibe una pregunta y devuelve la respuesta
 y su clasificación.
 
-Flujo actual (paso 3):
-    pregunta + contexto → modelo → separar respuesta y bloque de clasificación
+Flujo actual (paso 5):
+    perfil e historial (SQLite) → pregunta + contexto → modelo
+    → separar respuesta y bloque de clasificación → guardar en el historial
 
-En pasos siguientes se agregan: enrutador, historial, formato por canal,
-aviso final y métricas.
+En pasos siguientes se agregan: enrutador, formato por canal, aviso final
+y métricas.
 """
 
 import json
@@ -19,6 +20,8 @@ from app.brain.knowledge import build_system_prompt
 from app.brain.llm_client import LLMClient, LLMError, LLMResult
 from app.brain.messages import NOT_AVAILABLE_MESSAGE, TECHNICAL_ERROR_MESSAGE
 from app.brain.schemas import Category, Channel, Classification, Route, Site, StaffType
+from app.storage.history import HistoryStore
+from app.storage.user_id import hash_user_id
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +56,12 @@ class AssistantReply:
     cache_write_tokens: int | None = None
     cost_usd: float | None = None
     errors: list[str] = field(default_factory=list)
+    # Datos de la persona (para las métricas). Vacíos si no hay memoria.
+    user_key: str | None = None  # Huella anónima → telefono_id
+    is_returning: bool | None = None  # → es_recurrente
+    staff_type: StaffType | None = None
+    site: Site | None = None
+    history_messages: int = 0  # Mensajes anteriores enviados al modelo
 
 
 def build_user_message(
@@ -173,9 +182,16 @@ def _technical_failure(
 class Assistant:
     """Cerebro compartido por WhatsApp y el chat web."""
 
-    def __init__(self, llm: LLMClient | None = None) -> None:
+    def __init__(
+        self,
+        llm: LLMClient | None = None,
+        history: HistoryStore | None = None,
+        user_id_salt: str = "",
+    ) -> None:
         self._llm = llm or LLMClient()
         self._system_prompt = build_system_prompt()
+        self._history = history  # Sin historial, cada pregunta es independiente.
+        self._salt = user_id_salt
 
     def answer(
         self,
@@ -183,9 +199,55 @@ class Assistant:
         channel: Channel,
         staff_type: StaffType | None = None,
         site: Site | None = None,
+        *,
+        user_id: str | None = None,
     ) -> AssistantReply:
+        """Responde una pregunta.
+
+        user_id: teléfono (WhatsApp) o ID de sesión (web). Si viene y hay
+        historial, se recuerdan la conversación, el tipo de personal y la sede.
+        Si staff_type o site no vienen, se usan los guardados.
+        """
+        user_key = None
+        is_returning = None
+        past: list[dict[str, str]] = []
+        if self._history is not None and user_id:
+            user_key = hash_user_id(user_id, self._salt)
+            visit = self._history.register_visit(user_key)
+            is_returning = visit.is_returning
+            if staff_type or site:
+                self._history.update_profile(user_key, staff_type, site)
+            staff_type = staff_type or visit.profile.staff_type
+            site = site or visit.profile.site
+            past = self._history.recent_messages(user_key)
+
+        reply, ok = self._ask_model(question, channel, staff_type, site, past)
+
+        # Solo se recuerdan las respuestas reales, no los mensajes de error.
+        if ok and user_key and self._history is not None:
+            self._history.add_exchange(user_key, question.strip(), reply.text)
+
+        reply.user_key = user_key
+        reply.is_returning = is_returning
+        reply.staff_type = staff_type
+        reply.site = site
+        reply.history_messages = len(past)
+        return reply
+
+    def _ask_model(
+        self,
+        question: str,
+        channel: Channel,
+        staff_type: StaffType | None,
+        site: Site | None,
+        past: list[dict[str, str]],
+    ) -> tuple[AssistantReply, bool]:
+        """Llama al modelo. Devuelve la respuesta y si fue exitosa."""
+        # Orden pensado para el caché: lo fijo (instrucciones + documentos)
+        # primero; el historial y la pregunta con su contexto, al final.
         messages = [
             {"role": "system", "content": self._system_prompt},
+            *past,
             {"role": "user", "content": build_user_message(question, channel, staff_type, site)},
         ]
 
@@ -193,7 +255,7 @@ class Assistant:
             result = self._llm.chat(messages)
         except LLMError as exc:
             logger.error("Fallo al consultar el modelo: %s", exc)
-            return _technical_failure("fallo del modelo", str(exc), model=self._llm.model)
+            return _technical_failure("fallo del modelo", str(exc), model=self._llm.model), False
 
         # Nunca se envía al empleado un texto cortado a la mitad.
         if result.truncated:
@@ -206,18 +268,19 @@ class Assistant:
                 f"respuesta cortada por límite de tokens (finish_reason={result.finish_reason}, "
                 f"{result.completion_tokens} tokens de salida); subir LLM_MAX_TOKENS",
                 result=result,
-            )
+            ), False
 
         parsed = parse_model_output(result.text)
         errors = [parsed.error] if parsed.error else []
         classification = parsed.classification or _fallback_classification(parsed.text, parsed.error or "")
         text, classification = _enforce_rules(parsed.text, classification)
 
-        if not text:
+        ok = bool(text)
+        if not ok:
             errors.append("el modelo devolvió solo la clasificación, sin respuesta")
             text = TECHNICAL_ERROR_MESSAGE
 
-        return AssistantReply(
+        reply = AssistantReply(
             text=text,
             classification=classification,
             model=result.model,
@@ -229,3 +292,4 @@ class Assistant:
             cost_usd=result.cost_usd,
             errors=errors,
         )
+        return reply, ok

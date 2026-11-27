@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from app.config import get_settings
 
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 
 settings = get_settings()
 logging.basicConfig(

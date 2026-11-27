@@ -43,6 +43,20 @@ class Settings(BaseSettings):
     # Caché de prompt: reutiliza las instrucciones + documentos entre consultas.
     llm_prompt_cache: bool = True
 
+    # --- Historial de conversación (SQLite) ---
+    history_db_path: Path = Path("data/history.db")
+    history_max_turns: int = 6  # Mensajes recordados por persona.
+
+    # --- Privacidad ---
+    # Texto secreto para convertir teléfonos e IDs de sesión en huellas anónimas.
+    user_id_salt: SecretStr = SecretStr("")
+
+    @property
+    def history_db_file(self) -> Path:
+        """Ruta completa del historial (las rutas relativas parten de la raíz del proyecto)."""
+        path = self.history_db_path
+        return path if path.is_absolute() else PROJECT_ROOT / path
+
 
 @lru_cache
 def get_settings() -> Settings:
