@@ -5,20 +5,23 @@
 
 ---
 
-## 1. Plazo para presentar incapacidades: ¿3 o 5 días hábiles?
+## 1. Plazos de incapacidad: 5 días hábiles (regla general) y 3 días hábiles (auxilio)
 
-Los dos documentos tienen la misma fecha (10/03/2026), pero dan plazos distintos:
+Los documentos dan dos plazos distintos. Según nuestra lectura, **corresponden a contextos distintos**, no son una contradicción:
 
-| Documento | Texto |
-|---|---|
-| `Auxilios_y_beneficios_Prebel_20260310.md` (Auxilio de incapacidad) | "El certificado de incapacidad debe presentarse a la compañía dentro de los **3 días hábiles** siguientes a su expedición por parte de la EPS." |
-| `Vinculación_y_nomina_20260310.md` (sección 8. Incapacidades) | "…deberán hacerla llegar a la compañía, a través de los medios dispuestos en máximo **5 días hábiles** después de la ocurrencia del evento que originó la incapacidad." |
+| Contexto | Documento | Texto |
+|---|---|---|
+| **Regla general:** entrega de cualquier incapacidad a la compañía | `Vinculación_y_nomina_20260310.md` (sección 8. Incapacidades) | "…deberán hacerla llegar a la compañía, a través de los medios dispuestos en máximo **5 días hábiles** después de la ocurrencia del evento que originó la incapacidad." |
+| **Requisito del auxilio de incapacidad** (beneficio extralegal) | `Auxilios_y_beneficios_Prebel_20260310.md` (Auxilio de incapacidad) | "El certificado de incapacidad debe presentarse a la compañía dentro de los **3 días hábiles** siguientes a su expedición por parte de la EPS." |
 
-Además del número de días, cambia el momento desde el que se cuenta el plazo: en un documento es la expedición por parte de la EPS y en el otro es la ocurrencia del evento.
+**Cómo responde el chatbot:** presenta cada plazo con su contexto, sin mezclarlos. En una prueba anterior el chatbot los mezcló como si los dos aplicaran igual, y por eso agregamos esta regla al prompt.
 
-**Impacto:** el chatbot podría responder cualquiera de los dos plazos, y un empleado podría presentar su incapacidad tarde.
+**Riesgo:** el texto no deja explícita la diferencia. Un empleado o el propio chatbot podrían confundir los plazos. Además, cada plazo se cuenta desde un momento distinto: uno desde la **ocurrencia del evento** y el otro desde la **expedición por parte de la EPS**.
 
-**Qué necesitamos:** el plazo correcto y desde qué momento se cuenta. Con esa respuesta, corregir el documento que esté desactualizado.
+**Qué necesitamos que Gestión Humana confirme:**
+- Que nuestra lectura es correcta: 5 días hábiles es la regla general y 3 días hábiles es el requisito para acceder al auxilio.
+- Desde qué momento se cuenta cada plazo.
+- Que, si es así, cada documento lo diga explícitamente. Por ejemplo: "Para acceder al auxilio de incapacidad, el certificado debe presentarse dentro de los 3 días hábiles…".
 
 **Relacionado:** los canales para reportar incapacidades también son distintos en cada documento:
 

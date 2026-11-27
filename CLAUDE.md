@@ -33,6 +33,8 @@
   - Dice "Este asistente" en vez de "Este asistente GPT".
   - **El aviso final de IA lo agrega el código, no el modelo.** El prompt le indica al modelo que no lo escriba.
   - Agrega la sección "Formato por canal".
+  - Regla nueva "Datos de contextos distintos": si dos documentos dan datos distintos para contextos distintos, cada dato se presenta con su contexto, sin mezclarlos. Si es una contradicción real, se da el dato del documento principal del tema, se sugiere confirmar con Gestión Humana y se registra en `motivo_o_brecha`. Caso real: incapacidad, con 5 días hábiles como regla general de entrega y 3 días hábiles como requisito del auxilio.
+  - "Referencia interna": la fuente va en el campo `fuente` del bloque de clasificación, no en el texto (alimenta el panel "Fuente oficial"). El ejemplo 1 conserva su línea "Fuente:" porque los ejemplos no se tocan; el código la quita si el modelo la copia.
   - El mensaje de no disponibilidad, los ejemplos y las restricciones se conservan intactos.
 - Las instrucciones técnicas de formato de salida (el JSON de clasificación) irán en un archivo aparte, `prompts/formato_salida.md`, que el código añade después de `instrucciones_bot.md`. Así el prompt principal sigue siendo legible para Gestión Humana.
 - Las contradicciones encontradas en los documentos están en [docs/brechas_documentacion.md](docs/brechas_documentacion.md), para presentarlas a Prebel.
@@ -109,6 +111,7 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 
 - `menu_saludo` / `menu` (saludos, menú y accesos rápidos sin pregunta) **sí se registran**. Los pone el enrutador.
 - Campos adicionales: `canal`, `tipo_personal`, `sede`, `pregunta_enmascarada` (cédulas y teléfonos ocultos), `tiempo_respuesta_ms`, `modelo`, `error`.
+- **Falla del modelo:** se responde `TECHNICAL_ERROR_MESSAGE` (aprobado, en `messages.py`: *"En este momento no puedo responder tu consulta. Por favor intenta de nuevo en unos minutos o escribe "asesor" para ver los contactos de Gestión Humana."*). Por eso el enrutador (paso 6) **debe reconocer la palabra "asesor"** como pedido de derivación, sin llamar al modelo (así funciona aunque el modelo esté caído). La métrica se registra con `ruta_tomada=no_disponible`, `motivo_o_brecha="fallo del modelo"` y el campo `error` lleno. Las vistas de brechas deben excluir las filas con `error`.
 - **Quién clasifica:** el modelo devuelve la clasificación (categoría, tema, ruta, motivo) **en la misma llamada**, como un bloque JSON aparte de la respuesta. El código separa ese bloque antes de mostrar la respuesta. Si el JSON no es válido, se usan valores por defecto y se anota en `error`. En los casos que resuelve el enrutador, la clasificación la pone el código. `no_disponible` se detecta también comparando con el mensaje exacto de no disponibilidad.
 - **Vistas SQL de indicadores:** consultas por día y categoría, % autoservicio vs. escalamiento, top temas, top brechas y usuarios recurrentes.
 - Datos de conexión en el `.env`. Desde Docker se usa `host.docker.internal` con usuario y contraseña de SQL Server.
@@ -149,7 +152,7 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 - **Alternativa: `google/gemma-4-31b-it`** (de pago, ≈ $0,42 por cada 100 consultas). La versión gratuita `:free` se descartó porque fallaba por saturación.
 - En el **paso 4** se comparan **ambos modelos** con el banco de preguntas. El resultado decide el modelo final.
 - Cambiar de proveedor o de modelo = editar `LLM_BASE_URL`, `LLM_API_KEY` y `LLM_MODEL` en el `.env`.
-- Optimización futura: caché de prompt (las instrucciones y los 4 documentos son iguales en cada consulta). Por eso el contenido fijo va primero en el prompt y los datos de cada conversación van al final.
+- **Caché de prompt activo** (`LLM_PROMPT_CACHE=true`, desde el paso 3). El system prompt (instrucciones + 4 documentos, unos 35.000 tokens reales) se cachea. Claude y Gemini llevan la marca `cache_control`, que pone `llm_client.py`. OpenAI y DeepSeek cachean solos, y Gemma no tiene caché. Para no romper el caché, el contenido fijo va siempre primero y los datos de cada conversación (contexto, historial) van al final, en los mensajes de usuario. `/dev/ask` muestra `cached_tokens`, `cache_write_tokens` y `cost_usd`.
 - **Nunca abrir ni leer el `.env` del usuario.** Las pruebas que llaman al modelo las ejecuta el usuario, salvo que autorice otra cosa.
 
 ## Stack técnico
@@ -180,7 +183,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 0 | Entorno: venv, git, `.gitignore`, `.env.example` | ✅ Hecho |
 | 1 | Esqueleto FastAPI con `/health` | ✅ Hecho |
 | 2 | Conexión al modelo (`llm_client.py`) | ✅ Hecho (ping OK con Claude Haiku 5.5) |
-| 3 | Cerebro mínimo + JSON de clasificación (`formato_salida.md`) | Pendiente |
+| 3 | Cerebro mínimo + JSON de clasificación (`formato_salida.md`) + caché de prompt | ✅ Hecho (5 pruebas reales OK; falta verificar en vivo la regla de contextos y el caché) |
 | 4 | Banco de preguntas de prueba + comparación Claude Haiku 5.5 vs. Gemma 4 31B | Pendiente |
 | 5 | Memoria SQLite + tipo de personal + sede + recurrencia | Pendiente |
 | 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | Pendiente |

@@ -3,14 +3,27 @@
 Usa el formato de la API de OpenAI, que también aceptan OpenRouter,
 OpenAI, Ollama (modelos locales) y otros. Por eso, cambiar de proveedor
 o de modelo es solo cambiar LLM_BASE_URL, LLM_API_KEY y LLM_MODEL en el .env.
+
+Caché de prompt (LLM_PROMPT_CACHE=true):
+    El system prompt (instrucciones + 4 documentos) es igual en todas las
+    consultas. Con caché, el proveedor lo guarda unos minutos y lo cobra
+    mucho más barato (y responde más rápido) en las consultas siguientes.
+    - Anthropic (Claude) y Google Gemini necesitan una marca explícita
+      ("cache_control"), que este archivo agrega automáticamente.
+    - OpenAI, DeepSeek y otros cachean solos, sin marca.
+    - Algunos modelos (por ejemplo Gemma en OpenRouter) no tienen caché.
 """
 
 import time
 from dataclasses import dataclass
+from typing import Any
 
 import openai
 
 from app.config import Settings, get_settings
+
+# Modelos que requieren la marca explícita "cache_control" (prefijos de OpenRouter).
+_EXPLICIT_CACHE_PREFIXES = ("anthropic/", "google/gemini")
 
 
 class LLMError(Exception):
@@ -26,6 +39,70 @@ class LLMResult:
     latency_ms: int
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    # Tokens de entrada que salieron del caché (más baratos).
+    cached_tokens: int | None = None
+    # Tokens de entrada que se escribieron en el caché en esta consulta.
+    cache_write_tokens: int | None = None
+    # Costo de la consulta en USD (OpenRouter lo informa; otros proveedores no).
+    cost_usd: float | None = None
+
+
+def needs_explicit_cache_mark(model: str) -> bool:
+    return model.lower().startswith(_EXPLICIT_CACHE_PREFIXES)
+
+
+def prepare_messages(
+    messages: list[dict[str, Any]], model: str, use_cache: bool
+) -> list[dict[str, Any]]:
+    """Agrega la marca de caché al system prompt si el modelo la necesita.
+
+    El system prompt pasa de texto simple a un bloque con "cache_control".
+    Los demás mensajes (que cambian en cada consulta) no se cachean.
+    """
+    if not use_cache or not needs_explicit_cache_mark(model):
+        return messages
+
+    prepared = []
+    for message in messages:
+        if message.get("role") == "system" and isinstance(message.get("content"), str):
+            message = {
+                "role": "system",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": message["content"],
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
+            }
+        prepared.append(message)
+    return prepared
+
+
+def _field(obj: Any, name: str) -> Any:
+    """Lee un campo de la respuesta, venga como atributo, extra o diccionario."""
+    if obj is None:
+        return None
+    if isinstance(obj, dict):
+        return obj.get(name)
+    value = getattr(obj, name, None)
+    if value is None:
+        extra = getattr(obj, "model_extra", None) or {}
+        value = extra.get(name)
+    return value
+
+
+def extract_usage(usage: Any) -> dict[str, Any]:
+    """Saca de la respuesta los tokens, los tokens de caché y el costo."""
+    details = _field(usage, "prompt_tokens_details")
+    cost = _field(usage, "cost")
+    return {
+        "prompt_tokens": _field(usage, "prompt_tokens"),
+        "completion_tokens": _field(usage, "completion_tokens"),
+        "cached_tokens": _field(details, "cached_tokens"),
+        "cache_write_tokens": _field(details, "cache_write_tokens"),
+        "cost_usd": float(cost) if cost is not None else None,
+    }
 
 
 class LLMClient:
@@ -47,18 +124,21 @@ class LLMClient:
     def model(self) -> str:
         return self._settings.llm_model
 
-    def chat(self, messages: list[dict[str, str]]) -> LLMResult:
+    def chat(self, messages: list[dict[str, Any]]) -> LLMResult:
         """Envía la conversación al modelo y devuelve su respuesta.
 
         `messages` es una lista como:
             [{"role": "system", "content": "instrucciones..."},
              {"role": "user", "content": "pregunta del empleado"}]
         """
+        prepared = prepare_messages(
+            messages, self._settings.llm_model, self._settings.llm_prompt_cache
+        )
         start = time.perf_counter()
         try:
             response = self._client.chat.completions.create(
                 model=self._settings.llm_model,
-                messages=messages,
+                messages=prepared,
                 temperature=self._settings.llm_temperature,
                 max_tokens=self._settings.llm_max_tokens,
             )
@@ -84,11 +164,9 @@ class LLMClient:
         if not response.choices or response.choices[0].message.content is None:
             raise LLMError("El modelo devolvió una respuesta vacía.")
 
-        usage = response.usage
         return LLMResult(
             text=response.choices[0].message.content.strip(),
             model=response.model or self._settings.llm_model,
             latency_ms=latency_ms,
-            prompt_tokens=usage.prompt_tokens if usage else None,
-            completion_tokens=usage.completion_tokens if usage else None,
+            **extract_usage(response.usage),
         )

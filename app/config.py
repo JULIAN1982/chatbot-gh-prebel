@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.1
     llm_max_tokens: int = 1500
     llm_timeout_seconds: float = 60.0
+    # Caché de prompt: reutiliza las instrucciones + documentos entre consultas.
+    llm_prompt_cache: bool = True
 
 
 @lru_cache

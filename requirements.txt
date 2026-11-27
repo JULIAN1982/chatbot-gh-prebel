@@ -10,3 +10,6 @@ uvicorn[standard]==0.54.0
 openai==3.60.0
 # Lee la configuración del archivo .env
 pydantic-settings==2.16.3
+
+# Pruebas automáticas (python -m pytest)
+pytest==9.2.0
