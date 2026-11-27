@@ -19,16 +19,22 @@ class FakeLLM:
 
     model = "modelo-falso"
 
-    def __init__(self, reply: str | None = None, error: Exception | None = None) -> None:
+    def __init__(
+        self, reply: str | None = None, error: Exception | None = None, finish_reason: str = "stop"
+    ) -> None:
         self.reply = reply
         self.error = error
+        self.finish_reason = finish_reason
         self.last_messages: list[dict[str, str]] = []
 
     def chat(self, messages: list[dict[str, str]]) -> LLMResult:
         self.last_messages = messages
         if self.error:
             raise self.error
-        return LLMResult(text=self.reply or "", model=self.model, latency_ms=10)
+        return LLMResult(
+            text=self.reply or "", model=self.model, latency_ms=10,
+            completion_tokens=1500, finish_reason=self.finish_reason,
+        )
 
 
 def block(**overrides: object) -> str:
@@ -153,6 +159,23 @@ def test_assistant_sends_system_prompt_and_context():
     system, user = fake.last_messages
     assert system["role"] == "system" and "<documento" in system["content"]
     assert user["role"] == "user" and "canal: whatsapp" in user["content"]
+
+
+@pytest.mark.parametrize("reason", ["length", "max_tokens"])
+def test_truncated_answer_is_never_sent_to_the_employee(reason):
+    # Respuesta cortada a la mitad, con el bloque de clasificación incompleto.
+    raw = 'Para trasladarte a Colpensiones debes:\n1. Llevar mínimo 5 años\n<clasificacion>\n{"categoria_consulta": "vinc'
+    reply = Assistant(llm=FakeLLM(raw, finish_reason=reason)).answer("¿Colpensiones?", Channel.WEB)
+    assert reply.text == TECHNICAL_ERROR_MESSAGE
+    assert "Colpensiones" not in reply.text
+    assert "cortada por límite de tokens" in reply.errors[0]
+    assert reply.classification.motivo_o_brecha == "respuesta cortada por límite de tokens"
+    assert reply.completion_tokens == 1500  # Los datos de consumo se conservan para las métricas.
+
+
+def test_truncated_even_if_block_looks_complete():
+    reply = Assistant(llm=FakeLLM("Texto.\n" + block(), finish_reason="length")).answer("x", Channel.WEB)
+    assert reply.text == TECHNICAL_ERROR_MESSAGE
 
 
 @pytest.mark.parametrize("bad", ["", "   "])

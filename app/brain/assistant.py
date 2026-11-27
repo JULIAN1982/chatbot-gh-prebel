@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pydantic import ValidationError
 
 from app.brain.knowledge import build_system_prompt
-from app.brain.llm_client import LLMClient, LLMError
+from app.brain.llm_client import LLMClient, LLMError, LLMResult
 from app.brain.messages import NOT_AVAILABLE_MESSAGE, TECHNICAL_ERROR_MESSAGE
 from app.brain.schemas import Category, Channel, Classification, Route, Site, StaffType
 
@@ -146,6 +146,30 @@ def _enforce_rules(text: str, classification: Classification) -> tuple[str, Clas
     return text, classification
 
 
+def _technical_failure(
+    reason: str, error: str, model: str | None = None, result: LLMResult | None = None
+) -> AssistantReply:
+    """Respuesta cuando el modelo falla o se corta: mensaje de error aprobado,
+    clasificación puesta por el código y el error anotado para las métricas."""
+    return AssistantReply(
+        text=TECHNICAL_ERROR_MESSAGE,
+        classification=Classification(
+            categoria_consulta=Category.FUERA_DE_ALCANCE,
+            tema_especifico="error técnico",
+            ruta_tomada=Route.NO_DISPONIBLE,
+            motivo_o_brecha=reason,
+        ),
+        model=result.model if result else model,
+        latency_ms=result.latency_ms if result else None,
+        prompt_tokens=result.prompt_tokens if result else None,
+        completion_tokens=result.completion_tokens if result else None,
+        cached_tokens=result.cached_tokens if result else None,
+        cache_write_tokens=result.cache_write_tokens if result else None,
+        cost_usd=result.cost_usd if result else None,
+        errors=[error],
+    )
+
+
 class Assistant:
     """Cerebro compartido por WhatsApp y el chat web."""
 
@@ -169,16 +193,19 @@ class Assistant:
             result = self._llm.chat(messages)
         except LLMError as exc:
             logger.error("Fallo al consultar el modelo: %s", exc)
-            return AssistantReply(
-                text=TECHNICAL_ERROR_MESSAGE,
-                classification=Classification(
-                    categoria_consulta=Category.FUERA_DE_ALCANCE,
-                    tema_especifico="error técnico",
-                    ruta_tomada=Route.NO_DISPONIBLE,
-                    motivo_o_brecha="fallo del modelo",
-                ),
-                model=self._llm.model,
-                errors=[str(exc)],
+            return _technical_failure("fallo del modelo", str(exc), model=self._llm.model)
+
+        # Nunca se envía al empleado un texto cortado a la mitad.
+        if result.truncated:
+            logger.warning(
+                "Respuesta cortada por límite de tokens (%s tokens de salida). Subir LLM_MAX_TOKENS.",
+                result.completion_tokens,
+            )
+            return _technical_failure(
+                "respuesta cortada por límite de tokens",
+                f"respuesta cortada por límite de tokens (finish_reason={result.finish_reason}, "
+                f"{result.completion_tokens} tokens de salida); subir LLM_MAX_TOKENS",
+                result=result,
             )
 
         parsed = parse_model_output(result.text)

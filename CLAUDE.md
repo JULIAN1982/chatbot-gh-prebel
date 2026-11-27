@@ -65,7 +65,7 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 |---|---|
 | `knowledge.py` | Carga `instrucciones_bot.md` + `formato_salida.md` + los 4 documentos completos en cada consulta (unas 12.000 palabras, caben; no se usa base vectorial). |
 | `llm_client.py` | **Único** punto de llamada al modelo. API compatible con OpenAI. Proveedor y modelo se cambian solo con el `.env`. |
-| `router.py` | Resuelve sin modelo: menú, derivación ("hablar con alguien"), datos sensibles (salario propio, desprendible, saldo de vacaciones, datos personales → `INTRANET_URL`) y enmascarado de cédulas y teléfonos. |
+| `router.py` | Resuelve sin modelo: menú, derivación ("hablar con alguien", "asesor"), datos sensibles (salario propio, desprendible, datos personales → `INTRANET_URL`) y enmascarado de cédulas y teléfonos. **No debe interceptar "¿dónde consulto mis días de vacaciones?"**: los documentos sí explican dónde consultarlos según el tipo de personal (caso `vacaciones_impulso` del banco). |
 | `formatter.py` | Formato por canal + aviso final. |
 | `messages.py` | Textos fijos (menú, derivación, intranet). Se presentan al usuario para aprobación antes de usarlos. |
 | `assistant.py` | Orquesta el flujo. |
@@ -111,7 +111,7 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 
 - `menu_saludo` / `menu` (saludos, menú y accesos rápidos sin pregunta) **sí se registran**. Los pone el enrutador.
 - Campos adicionales: `canal`, `tipo_personal`, `sede`, `pregunta_enmascarada` (cédulas y teléfonos ocultos), `tiempo_respuesta_ms`, `modelo`, `error`.
-- **Falla del modelo:** se responde `TECHNICAL_ERROR_MESSAGE` (aprobado, en `messages.py`: *"En este momento no puedo responder tu consulta. Por favor intenta de nuevo en unos minutos o escribe "asesor" para ver los contactos de Gestión Humana."*). Por eso el enrutador (paso 6) **debe reconocer la palabra "asesor"** como pedido de derivación, sin llamar al modelo (así funciona aunque el modelo esté caído). La métrica se registra con `ruta_tomada=no_disponible`, `motivo_o_brecha="fallo del modelo"` y el campo `error` lleno. Las vistas de brechas deben excluir las filas con `error`.
+- **Falla del modelo o respuesta cortada** (`finish_reason=length`): se responde `TECHNICAL_ERROR_MESSAGE` (aprobado, en `messages.py`: *"En este momento no puedo responder tu consulta. Por favor intenta de nuevo en unos minutos o escribe "asesor" para ver los contactos de Gestión Humana."*). Por eso el enrutador (paso 6) **debe reconocer la palabra "asesor"** como pedido de derivación, sin llamar al modelo (así funciona aunque el modelo esté caído). La métrica se registra con `ruta_tomada=no_disponible`, `motivo_o_brecha="fallo del modelo"` y el campo `error` lleno. Las vistas de brechas deben excluir las filas con `error`.
 - **Quién clasifica:** el modelo devuelve la clasificación (categoría, tema, ruta, motivo) **en la misma llamada**, como un bloque JSON aparte de la respuesta. El código separa ese bloque antes de mostrar la respuesta. Si el JSON no es válido, se usan valores por defecto y se anota en `error`. En los casos que resuelve el enrutador, la clasificación la pone el código. `no_disponible` se detecta también comparando con el mensaje exacto de no disponibilidad.
 - **Vistas SQL de indicadores:** consultas por día y categoría, % autoservicio vs. escalamiento, top temas, top brechas y usuarios recurrentes.
 - Datos de conexión en el `.env`. Desde Docker se usa `host.docker.internal` con usuario y contraseña de SQL Server.
@@ -148,9 +148,36 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 
 ## Modelo de lenguaje (LLM)
 
-- **Modelo elegido (2026-11-27): `anthropic/claude-haiku-5.5`** vía OpenRouter (de pago, ≈ $0,23 USD por cada 100 consultas; el usuario tiene $10 de crédito).
-- **Alternativa: `google/gemma-4-31b-it`** (de pago, ≈ $0,42 por cada 100 consultas). La versión gratuita `:free` se descartó porque fallaba por saturación.
-- En el **paso 4** se comparan **ambos modelos** con el banco de preguntas. El resultado decide el modelo final.
+- **Modelo FINAL (decisión del usuario tras el paso 4): `anthropic/claude-haiku-5.5`** vía OpenRouter (de pago; el usuario tiene $10 de crédito).
+- **Alternativa: `google/gemma-4-31b-it`** (de pago). La versión gratuita `:free` se descartó porque fallaba por saturación.
+- `LLM_MAX_TOKENS=2500`. Con 1500, Haiku cortaba las respuestas largas.
+
+### Comparación de modelos (paso 4), resumen para la presentación
+
+Banco de 34 preguntas (`tests/banco_preguntas.json`), revisadas automáticamente: ruta, categoría, textos obligatorios y prohibidos, formato WhatsApp y errores.
+
+| | Claude Haiku 5.5 | Gemma 4 31B |
+|---|---|---|
+| Resultado primera corrida | 28/34 (163/178 revisiones) | 32/34 (176/178 revisiones) |
+| Repetición de las 6 afectadas (`LLM_MAX_TOKENS=2500`) | **6/6** (31/31 revisiones), 6,7 s prom. | — |
+| Latencia promedio (máx.) | 4,8 s (7,6 s) | 3,3 s (8,4 s) |
+| Costo por 100 consultas | ≈ $0,08 a $0,17 (según largo de respuesta) | ≈ $0,25 |
+| Caché leído | 83 % a 100 % | 56 % (automático del proveedor, sin descuento efectivo) |
+| Causa de los fallos | 5 respuestas **cortadas por `LLM_MAX_TOKENS=1500`** (no eran errores de contenido) + `credito_vivienda` (error del banco) | `credito_vivienda` (error del banco) + `traslado_eps` (**omitió el requisito de 1 año** de cotización) |
+| Calidad del contenido | Más completo | Omite condiciones importantes |
+| Caché de prompt | Sí (`cache_control`) | No disponible |
+| Costo | ≈ 3 veces más barato que Gemma gracias al caché | Paga los ~35.000 tokens de entrada completos en cada consulta |
+
+**Decisión:** Haiku 5.5 es más completo y unas 3 veces más barato con caché. Gemma queda como alternativa.
+
+Ajustes tras la comparación:
+- `LLM_MAX_TOKENS` subió de 1500 a 2500.
+- El código detecta las respuestas cortadas (`finish_reason=length`) y **nunca las envía**: usa el mensaje de error aprobado y lo registra en `errors` y en las métricas.
+- En WhatsApp, respuestas concisas.
+- Se quitó "50 smlmv" de `credito_vivienda`, porque la pregunta solo pide tasa y plazo.
+- `traslado_eps` sigue exigiendo "1 año".
+
+Verificación final (2026-11-27): con `LLM_MAX_TOKENS=2500`, Haiku respondió completas las 6 preguntas afectadas (6/6). La primera consulta escribe el caché (≈ $0,005) y las siguientes lo leen (≈ $0,001 cada una).
 - Cambiar de proveedor o de modelo = editar `LLM_BASE_URL`, `LLM_API_KEY` y `LLM_MODEL` en el `.env`.
 - **Caché de prompt activo** (`LLM_PROMPT_CACHE=true`, desde el paso 3). El system prompt (instrucciones + 4 documentos, unos 35.000 tokens reales) se cachea. Claude y Gemini llevan la marca `cache_control`, que pone `llm_client.py`. OpenAI y DeepSeek cachean solos, y Gemma no tiene caché. Para no romper el caché, el contenido fijo va siempre primero y los datos de cada conversación (contexto, historial) van al final, en los mensajes de usuario. `/dev/ask` muestra `cached_tokens`, `cache_write_tokens` y `cost_usd`.
 - **Nunca abrir ni leer el `.env` del usuario.** Las pruebas que llaman al modelo las ejecuta el usuario, salvo que autorice otra cosa.
@@ -184,7 +211,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 1 | Esqueleto FastAPI con `/health` | ✅ Hecho |
 | 2 | Conexión al modelo (`llm_client.py`) | ✅ Hecho (ping OK con Claude Haiku 5.5) |
 | 3 | Cerebro mínimo + JSON de clasificación (`formato_salida.md`) + caché de prompt | ✅ Hecho (5 pruebas reales OK; falta verificar en vivo la regla de contextos y el caché) |
-| 4 | Banco de preguntas de prueba + comparación Claude Haiku 5.5 vs. Gemma 4 31B | Pendiente |
+| 4 | Banco de preguntas de prueba + comparación Claude Haiku 5.5 vs. Gemma 4 31B | ✅ Hecho (Haiku 5.5 elegido; 6/6 en la repetición con 2500 tokens) |
 | 5 | Memoria SQLite + tipo de personal + sede + recurrencia | Pendiente |
 | 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | Pendiente |
 | 7 | Formato por canal + aviso final | Pendiente |

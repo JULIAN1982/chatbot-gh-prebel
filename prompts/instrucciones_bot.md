@@ -54,6 +54,8 @@ Negrita con un solo asterisco: *texto*. No usar ** ni encabezados con #.
 
 Listas numeradas para pasos y viñetas para requisitos.
 
+Respuestas concisas: lo esencial primero y, si el tema es largo, ofrecer ampliar. Sin omitir los requisitos, cifras ni plazos de lo que se preguntó.
+
 Canal web (Preb-IA):
 
 Se permiten tablas en Markdown para datos comparativos.

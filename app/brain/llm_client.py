@@ -25,6 +25,10 @@ from app.config import Settings, get_settings
 # Modelos que requieren la marca explícita "cache_control" (prefijos de OpenRouter).
 _EXPLICIT_CACHE_PREFIXES = ("anthropic/", "google/gemini")
 
+# Motivos de fin que indican que la respuesta se cortó por límite de tokens.
+# "length" es el estándar (OpenAI/OpenRouter); "max_tokens" es el nombre de Anthropic.
+_TRUNCATION_REASONS = frozenset({"length", "max_tokens"})
+
 
 class LLMError(Exception):
     """Error al consultar el modelo, con un mensaje entendible en español."""
@@ -45,6 +49,13 @@ class LLMResult:
     cache_write_tokens: int | None = None
     # Costo de la consulta en USD (OpenRouter lo informa; otros proveedores no).
     cost_usd: float | None = None
+    # Por qué terminó la respuesta: "stop" (normal) o "length" (se cortó).
+    finish_reason: str | None = None
+
+    @property
+    def truncated(self) -> bool:
+        """True si la respuesta se cortó por llegar a LLM_MAX_TOKENS."""
+        return self.finish_reason in _TRUNCATION_REASONS
 
 
 def needs_explicit_cache_mark(model: str) -> bool:
@@ -161,12 +172,29 @@ class LLMClient:
 
         latency_ms = int((time.perf_counter() - start) * 1000)
 
-        if not response.choices or response.choices[0].message.content is None:
+        if not response.choices:
+            raise LLMError("El modelo devolvió una respuesta vacía.")
+
+        choice = response.choices[0]
+        finish_reason = finish_reason_of(choice)
+        content = choice.message.content
+        if content is None and finish_reason not in _TRUNCATION_REASONS:
             raise LLMError("El modelo devolvió una respuesta vacía.")
 
         return LLMResult(
-            text=response.choices[0].message.content.strip(),
+            text=(content or "").strip(),
             model=response.model or self._settings.llm_model,
             latency_ms=latency_ms,
+            finish_reason=finish_reason,
             **extract_usage(response.usage),
         )
+
+
+def finish_reason_of(choice: Any) -> str | None:
+    """Motivo de fin de la respuesta. Si el estándar no indica corte, revisa
+    también el motivo original del proveedor (OpenRouter: native_finish_reason)."""
+    reason = _field(choice, "finish_reason")
+    native = _field(choice, "native_finish_reason")
+    if reason not in _TRUNCATION_REASONS and native in _TRUNCATION_REASONS:
+        return native
+    return reason

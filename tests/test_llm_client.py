@@ -5,7 +5,13 @@ No llaman al modelo real.
 from types import SimpleNamespace
 
 from app.brain.knowledge import build_system_prompt
-from app.brain.llm_client import extract_usage, needs_explicit_cache_mark, prepare_messages
+from app.brain.llm_client import (
+    LLMResult,
+    extract_usage,
+    finish_reason_of,
+    needs_explicit_cache_mark,
+    prepare_messages,
+)
 
 MESSAGES = [
     {"role": "system", "content": "instrucciones + documentos"},
@@ -54,6 +60,20 @@ def test_extract_usage_without_details():
     data = extract_usage(SimpleNamespace(prompt_tokens=10, completion_tokens=5))
     assert data["cached_tokens"] is None and data["cost_usd"] is None
     assert extract_usage(None)["prompt_tokens"] is None
+
+
+def test_finish_reason_detects_truncation():
+    assert finish_reason_of(SimpleNamespace(finish_reason="length")) == "length"
+    assert finish_reason_of(SimpleNamespace(finish_reason="stop")) == "stop"
+    # Si el estándar no lo indica pero el proveedor sí (OpenRouter: native_finish_reason).
+    native = SimpleNamespace(finish_reason=None, model_extra={"native_finish_reason": "max_tokens"})
+    assert finish_reason_of(native) == "max_tokens"
+
+
+def test_llm_result_truncated_flag():
+    assert LLMResult("t", "m", 1, finish_reason="length").truncated
+    assert not LLMResult("t", "m", 1, finish_reason="stop").truncated
+    assert not LLMResult("t", "m", 1).truncated
 
 
 def test_prompt_has_rule_for_data_from_different_contexts():
