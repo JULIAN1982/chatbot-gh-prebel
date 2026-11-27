@@ -111,8 +111,8 @@ def test_assistant_sends_history_after_system_prompt(store):
 
 def test_assistant_remembers_staff_type_and_site(store):
     assistant, fake = make_assistant(store)
-    assistant.answer("Hola", Channel.WEB, StaffType.ADMINISTRATIVO, Site.COMERCIAL, user_id="s1")
-    reply = assistant.answer("¿Quién es mi BP?", Channel.WEB, user_id="s1")
+    assistant.answer("¿Cómo pido un certificado?", Channel.WEB, StaffType.ADMINISTRATIVO, Site.COMERCIAL, user_id="s1")
+    reply = assistant.answer("¿Y cuánto tarda?", Channel.WEB, user_id="s1")
     assert reply.staff_type == StaffType.ADMINISTRATIVO
     assert reply.site == Site.COMERCIAL
     assert "tipo_personal: administrativo" in fake.last_messages[-1]["content"]
@@ -121,7 +121,7 @@ def test_assistant_remembers_staff_type_and_site(store):
 
 def test_reply_carries_anonymous_id_and_recurrence(store):
     assistant, _ = make_assistant(store)
-    reply = assistant.answer("Hola", Channel.WHATSAPP, user_id="573001234567")
+    reply = assistant.answer("¿Cesantías?", Channel.WEB, user_id="573001234567")
     assert reply.user_key == hash_user_id("573001234567", SALT)
     assert reply.is_returning is False
     assert store.get_profile(reply.user_key) is not None
@@ -137,6 +137,6 @@ def test_failed_answers_are_not_remembered(store):
 
 def test_without_user_id_there_is_no_memory(store):
     assistant, fake = make_assistant(store)
-    reply = assistant.answer("Hola", Channel.WEB)
+    reply = assistant.answer("¿Cesantías?", Channel.WEB)
     assert reply.user_key is None and reply.is_returning is None
     assert len(fake.last_messages) == 2

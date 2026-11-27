@@ -23,7 +23,11 @@ def get_assistant() -> Assistant:
     """Crea el cerebro una sola vez (carga instrucciones, documentos e historial)."""
     settings = get_settings()
     history = HistoryStore(settings.history_db_file, settings.history_max_turns)
-    return Assistant(history=history, user_id_salt=settings.user_id_salt.get_secret_value())
+    return Assistant(
+        history=history,
+        user_id_salt=settings.user_id_salt.get_secret_value(),
+        intranet_url=settings.intranet_url,
+    )
 
 
 def _require_salt() -> str:
@@ -62,6 +66,10 @@ class AskResponse(BaseModel):
     staff_type: StaffType | None = Field(description="Tipo de personal usado (enviado o recordado).")
     site: Site | None = Field(description="Sede usada (enviada o recordada).")
     history_messages: int = Field(description="Mensajes anteriores que se enviaron al modelo.")
+    masked_question: str = Field(description="pregunta_enmascarada: la pregunta con cédulas y teléfonos ocultos.")
+    handled_by: str = Field(description="Quién respondió: router (sin modelo) o model.")
+    show_ai_notice: bool = Field(description="Si el formateador (paso 7) debe agregar el aviso de IA.")
+    quick_actions: list[str] = Field(description="Botones de acceso rápido (solo web).")
 
 
 @router.post("/ask", response_model=AskResponse)
@@ -88,6 +96,10 @@ def ask(body: AskRequest, assistant: Assistant = Depends(get_assistant)) -> AskR
         staff_type=reply.staff_type,
         site=reply.site,
         history_messages=reply.history_messages,
+        masked_question=reply.masked_question,
+        handled_by=reply.handled_by,
+        show_ai_notice=reply.show_ai_notice,
+        quick_actions=reply.quick_actions,
     )
 
 

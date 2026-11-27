@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     # Texto secreto para convertir teléfonos e IDs de sesión en huellas anónimas.
     user_id_salt: SecretStr = SecretStr("")
 
+    # --- Enrutador ---
+    # Intranet (Prebelnet) a la que se envía a quien pide datos personales.
+    intranet_url: str = ""
+
     @property
     def history_db_file(self) -> Path:
         """Ruta completa del historial (las rutas relativas parten de la raíz del proyecto)."""

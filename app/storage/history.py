@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS idx_messages_user ON messages(user_key, id);
 """
 
+# Columnas agregadas en el paso 6 (se crean solas en bases de datos anteriores).
+_NEW_USER_COLUMNS = {
+    "pending_action": "TEXT",  # Pregunta abierta del bot: tipo de personal o sede.
+    "pending_text": "TEXT",  # Mensaje del usuario que se responde al cerrarla.
+    "staff_type_asked": "INTEGER NOT NULL DEFAULT 0",  # WhatsApp: se pregunta una sola vez.
+}
+
 
 def now_colombia() -> datetime:
     return datetime.now(COLOMBIA_TZ)
@@ -50,6 +57,9 @@ class UserProfile:
     site: Site | None
     first_seen_at: datetime
     last_seen_at: datetime
+    pending_action: str | None = None
+    pending_text: str | None = None
+    staff_type_asked: bool = False
 
 
 @dataclass
@@ -67,6 +77,10 @@ class HistoryStore:
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
+            existing = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+            for name, definition in _NEW_USER_COLUMNS.items():
+                if name not in existing:
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -119,7 +133,22 @@ class HistoryStore:
             site=Site(row["site"]) if row["site"] else None,
             first_seen_at=datetime.fromisoformat(row["first_seen_at"]),
             last_seen_at=datetime.fromisoformat(row["last_seen_at"]),
+            pending_action=row["pending_action"],
+            pending_text=row["pending_text"],
+            staff_type_asked=bool(row["staff_type_asked"]),
         )
+
+    def set_pending(self, user_key: str, action: str | None, text: str | None = None) -> None:
+        """Anota (o borra, con action=None) la pregunta que el bot dejó abierta."""
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE users SET pending_action = ?, pending_text = ? WHERE user_key = ?",
+                (action, text if action else None, user_key),
+            )
+
+    def mark_staff_type_asked(self, user_key: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET staff_type_asked = 1 WHERE user_key = ?", (user_key,))
 
     def update_profile(
         self, user_key: str, staff_type: StaffType | None = None, site: Site | None = None

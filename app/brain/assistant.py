@@ -1,17 +1,19 @@
 """Orquestador del cerebro: recibe una pregunta y devuelve la respuesta
 y su clasificación.
 
-Flujo actual (paso 5):
-    perfil e historial (SQLite) → pregunta + contexto → modelo
-    → separar respuesta y bloque de clasificación → guardar en el historial
+Flujo actual (paso 6):
+    enmascarar cédulas y teléfonos → perfil (SQLite) → ¿respuesta a una
+    pregunta abierta? → enrutador (sin modelo) o, si no aplica:
+    historial + pregunta + contexto → modelo → separar respuesta y
+    clasificación → guardar en el historial
 
-En pasos siguientes se agregan: enrutador, formato por canal, aviso final
-y métricas.
+En pasos siguientes se agregan: formato por canal, aviso final y métricas.
 """
 
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 
 from pydantic import ValidationError
@@ -19,8 +21,17 @@ from pydantic import ValidationError
 from app.brain.knowledge import build_system_prompt
 from app.brain.llm_client import LLMClient, LLMError, LLMResult
 from app.brain.messages import NOT_AVAILABLE_MESSAGE, TECHNICAL_ERROR_MESSAGE
+from app.brain.router import (
+    Pending,
+    RouterDecision,
+    ask_staff_type,
+    mask_personal_data,
+    parse_site,
+    parse_staff_type,
+    route,
+)
 from app.brain.schemas import Category, Channel, Classification, Route, Site, StaffType
-from app.storage.history import HistoryStore
+from app.storage.history import HistoryStore, UserProfile
 from app.storage.user_id import hash_user_id
 
 logger = logging.getLogger(__name__)
@@ -62,6 +73,10 @@ class AssistantReply:
     staff_type: StaffType | None = None
     site: Site | None = None
     history_messages: int = 0  # Mensajes anteriores enviados al modelo
+    masked_question: str = ""  # → pregunta_enmascarada
+    show_ai_notice: bool = True  # El formateador (paso 7) agrega el aviso de IA.
+    quick_actions: list[str] = field(default_factory=list)  # Botones (solo web).
+    handled_by: str = "model"  # "router" o "model"
 
 
 def build_user_message(
@@ -187,11 +202,13 @@ class Assistant:
         llm: LLMClient | None = None,
         history: HistoryStore | None = None,
         user_id_salt: str = "",
+        intranet_url: str = "",
     ) -> None:
         self._llm = llm or LLMClient()
         self._system_prompt = build_system_prompt()
         self._history = history  # Sin historial, cada pregunta es independiente.
         self._salt = user_id_salt
+        self._intranet_url = intranet_url
 
     def answer(
         self,
@@ -208,31 +225,99 @@ class Assistant:
         historial, se recuerdan la conversación, el tipo de personal y la sede.
         Si staff_type o site no vienen, se usan los guardados.
         """
+        started = time.monotonic()
+        # Cédulas y teléfonos se ocultan antes de todo: ni el modelo, ni el
+        # historial, ni las métricas ven el número real.
+        masked = mask_personal_data(question.strip())
+        text = masked
+
         user_key = None
         is_returning = None
-        past: list[dict[str, str]] = []
+        profile = None
         if self._history is not None and user_id:
             user_key = hash_user_id(user_id, self._salt)
             visit = self._history.register_visit(user_key)
             is_returning = visit.is_returning
+            profile = visit.profile
             if staff_type or site:
                 self._history.update_profile(user_key, staff_type, site)
-            staff_type = staff_type or visit.profile.staff_type
-            site = site or visit.profile.site
-            past = self._history.recent_messages(user_key)
+            staff_type = staff_type or profile.staff_type
+            site = site or profile.site
 
-        reply, ok = self._ask_model(question, channel, staff_type, site, past)
+            # ¿El bot había dejado una pregunta abierta (tipo de personal o sede)?
+            if profile.pending_action:
+                self._history.set_pending(user_key, None)
+                answered = self._answer_pending(user_key, profile.pending_action, masked)
+                if answered is not None:
+                    staff_type = staff_type if not isinstance(answered, StaffType) else answered
+                    site = site if not isinstance(answered, Site) else answered
+                    # Se retoma el mensaje original que motivó la pregunta.
+                    text = profile.pending_text or masked
+                # Si no respondió con una opción válida, se atiende el mensaje tal cual.
+
+        decision = self._route(text, channel, staff_type, site, user_key, profile)
+        past: list[dict[str, str]] = []
+        if decision is not None:
+            reply = AssistantReply(
+                text=decision.text,
+                classification=decision.classification,
+                latency_ms=int((time.monotonic() - started) * 1000),
+                show_ai_notice=decision.show_ai_notice,
+                quick_actions=list(decision.quick_actions),
+                handled_by="router",
+            )
+            if decision.pending and user_key and self._history is not None:
+                self._history.set_pending(user_key, decision.pending.value, text)
+            # El menú y las preguntas de perfil no se guardan en el historial.
+            ok = decision.classification.ruta_tomada != Route.MENU
+        else:
+            if user_key and self._history is not None:
+                past = self._history.recent_messages(user_key)
+            reply, ok = self._ask_model(text, channel, staff_type, site, past)
 
         # Solo se recuerdan las respuestas reales, no los mensajes de error.
         if ok and user_key and self._history is not None:
-            self._history.add_exchange(user_key, question.strip(), reply.text)
+            self._history.add_exchange(user_key, text, reply.text)
 
+        reply.masked_question = masked
         reply.user_key = user_key
         reply.is_returning = is_returning
         reply.staff_type = staff_type
         reply.site = site
         reply.history_messages = len(past)
         return reply
+
+    def _answer_pending(self, user_key: str, action: str, text: str) -> StaffType | Site | None:
+        """Lee la respuesta a la pregunta abierta y la guarda en el perfil."""
+        if action == Pending.STAFF_TYPE and (staff_type := parse_staff_type(text)):
+            self._history.update_profile(user_key, staff_type=staff_type)
+            return staff_type
+        if action == Pending.SITE and (site := parse_site(text)):
+            self._history.update_profile(user_key, site=site)
+            return site
+        return None
+
+    def _route(
+        self,
+        text: str,
+        channel: Channel,
+        staff_type: StaffType | None,
+        site: Site | None,
+        user_key: str | None,
+        profile: UserProfile | None,
+    ) -> RouterDecision | None:
+        # WhatsApp: la primera vez se pregunta el tipo de personal (una sola vez).
+        # Después se responde el mensaje con el que la persona llegó.
+        if (
+            channel == Channel.WHATSAPP
+            and user_key
+            and staff_type is None
+            and profile is not None
+            and not profile.staff_type_asked
+        ):
+            self._history.mark_staff_type_asked(user_key)
+            return ask_staff_type(channel, first_contact=True)
+        return route(text, channel, staff_type, site, self._intranet_url)
 
     def _ask_model(
         self,

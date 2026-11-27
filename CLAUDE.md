@@ -65,9 +65,9 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 |---|---|
 | `knowledge.py` | Carga `instrucciones_bot.md` + `formato_salida.md` + los 4 documentos completos en cada consulta (unas 12.000 palabras, caben; no se usa base vectorial). |
 | `llm_client.py` | **Único** punto de llamada al modelo. API compatible con OpenAI. Proveedor y modelo se cambian solo con el `.env`. |
-| `router.py` | Resuelve sin modelo: menú, derivación ("hablar con alguien", "asesor"), datos sensibles (salario propio, desprendible, datos personales → `INTRANET_URL`) y enmascarado de cédulas y teléfonos. **No debe interceptar "¿dónde consulto mis días de vacaciones?"**: los documentos sí explican dónde consultarlos según el tipo de personal (caso `vacaciones_impulso` del banco). |
+| `router.py` | Resuelve sin modelo: menú, derivación ("hablar con alguien", "asesor"), datos sensibles (salario propio, desprendible, datos personales → `INTRANET_URL`) y enmascarado de cédulas y teléfonos. **No debe interceptar "¿dónde consulto mis días de vacaciones?"**: los documentos sí explican dónde consultarlos según el tipo de personal (caso `vacaciones_impulso` del banco). El "saldo de vacaciones" **ya no es dato sensible** (decisión del usuario): solo si piden el saldo exacto ("¿cuántos días me quedan?"), el enrutador responde dónde consultarlo con el texto del documento según el tipo de personal (sección 7). Otras reglas: el saludo solo va al menú si no trae pregunta; la derivación solo en mensajes de hasta 10 palabras; "actualizar mis datos" va al modelo (está en los documentos); el dinero ($, pesos) y las fechas no se enmascaran. En WhatsApp se pregunta el tipo de personal una sola vez y luego se responde el mensaje original; la sede se pregunta en "Mi BP" si falta. El menú y las preguntas de perfil no llevan aviso de IA ni se guardan en el historial. |
 | `formatter.py` | Formato por canal + aviso final. |
-| `messages.py` | Textos fijos (menú, derivación, intranet). Se presentan al usuario para aprobación antes de usarlos. |
+| `messages.py` | Textos fijos (menú, derivación, intranet). Se presentan al usuario para aprobación antes de usarlos. Todos los actuales están **APROBADOS (2026-11-27)**. Los textos copiados de los documentos (BP, vacaciones) se dejan idénticos al original, con sus errores incluidos (brecha 10), y una prueba verifica que no cambien. |
 | `assistant.py` | Orquesta el flujo. |
 
 ### Formato de respuesta por canal
@@ -79,7 +79,7 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 
 ### Tipo de personal y sede
 
-- Tipo de personal: `operativo`, `impulso_y_mercado`, `administrativo`.
+- Tipo de personal: `operativo`, `impulso_y_mercado`, `administrativo`, `practicante` (agregado el 2026-11-27: los documentos lo nombran en Auxilios y en incapacidades "PP"). Para practicantes, los documentos solo dan el contacto de nómina (Lucía Mejía); certificados, inclusiones EPS y vacaciones no están documentados (brecha 8), así que la derivación muestra solo nómina y el saldo de vacaciones va al modelo.
 - Sede: `productora`, `comercial`, `rionegro`, `fuera_de_sede` (las del Glosario).
 - **Web:** el paso inicial pide **tipo de personal y sede**.
 - **WhatsApp:** el bot pregunta el tipo de personal la primera vez. La sede la pregunta **solo cuando hace falta** (por ejemplo, "Mi BP"). Ambos datos se guardan en SQLite.
@@ -124,7 +124,7 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 
 - **Portada:** "Hola, soy Preb-IA", "Así funciona" en 3 pasos y botones "Chatear aquí" / "Por WhatsApp".
 - **Código de acceso** (`WEB_ACCESS_CODE`) antes de chatear.
-- **Paso inicial:** tipo de personal (Operativo, Impulso y mercado, Administrativo) y sede (Productora, Comercial, Rionegro, Fuera de sede).
+- **Paso inicial:** tipo de personal (Operativo, Impulso y mercado, Administrativo, Practicante) y sede (Productora, Comercial, Rionegro, Fuera de sede).
 - **Accesos rápidos:** Nómina, Créditos, Auxilios, Mi BP, Hablar con alguien. "Mi BP" depende de la sede: Productora/Rionegro → Nathalia León; Comercial/fuera de sede → Laura Jaramillo.
 - Indicador "escribiendo…", **etiqueta de categoría** y panel plegable **"Fuente oficial"** en cada respuesta (con datos del JSON de clasificación).
 - **Micrófono** y **leer en voz alta** con Web Speech API (`es-CO`). Solo funcionan en Chrome/Edge y en HTTPS o localhost, así que si no hay soporte se ocultan los botones.
@@ -217,7 +217,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 3 | Cerebro mínimo + JSON de clasificación (`formato_salida.md`) + caché de prompt | ✅ Hecho (5 pruebas reales OK; falta verificar en vivo la regla de contextos y el caché) |
 | 4 | Banco de preguntas de prueba + comparación Claude Haiku 5.5 vs. Gemma 4 31B | ✅ Hecho (Haiku 5.5 elegido; 6/6 en la repetición con 2500 tokens) |
 | 5 | Memoria SQLite + tipo de personal + sede + recurrencia | ✅ Hecho (49 pruebas OK y prueba en vivo del usuario OK) |
-| 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | Pendiente |
+| 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | ✅ Hecho (prueba en vivo OK, textos aprobados, practicante agregado) |
 | 7 | Formato por canal + aviso final | Pendiente |
 | 8 | Métricas SQL Server + respaldo + vistas | Pendiente |
 | 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | Pendiente |

@@ -129,13 +129,13 @@ def test_not_available_uses_exact_official_message():
 
 def test_escalation_flag_matches_route():
     raw = "Contacta a Michell Román.\n" + block(ruta_tomada="escalado_gh", requirio_escalamiento=False)
-    reply = Assistant(llm=FakeLLM(raw)).answer("Quiero hablar con alguien", Channel.WEB)
+    reply = Assistant(llm=FakeLLM(raw)).answer("Tengo un problema con mi caso de incapacidad", Channel.WEB)
     assert reply.classification.requirio_escalamiento is True
 
 
 def test_model_cannot_use_menu_values():
-    raw = "Hola.\n" + block(categoria_consulta="menu_saludo", ruta_tomada="menu")
-    reply = Assistant(llm=FakeLLM(raw)).answer("Hola", Channel.WEB)
+    raw = "Texto.\n" + block(categoria_consulta="menu_saludo", ruta_tomada="menu")
+    reply = Assistant(llm=FakeLLM(raw)).answer("¿Qué es una licencia remunerada?", Channel.WEB)
     assert reply.classification.categoria_consulta != Category.MENU_SALUDO
     assert reply.classification.ruta_tomada != Route.MENU
 

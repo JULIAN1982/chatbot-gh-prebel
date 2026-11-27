@@ -62,8 +62,9 @@ En `Vinculación_y_nomina_20260310.md`, sección "2. Requisitos retiro de cesant
 | 5 | La numeración salta de la sección 9 a la 11: no hay sección 10. ¿Falta algún tema? | *Vinculación y nómina* |
 | 6 | Se menciona la Prebelnet varias veces (certificados, vacaciones, incapacidades), pero ningún documento incluye su enlace. | Varios |
 | 7 | El glosario no tiene título y varias definiciones se dirigen a líderes ("Como líder, tu misión…"). Conviene confirmar si el chatbot debe responder esos temas a todos los empleados. | *Glosario Business Partner* |
-| 8 | Los "Personal Practicante" solo aparecen en un contacto de *Auxilios*. Conviene confirmar si los practicantes son un tipo de personal aparte. | *Auxilios* |
+| 8 | Los practicantes aparecen solo en dos lugares: el contacto de nómina de *Auxilios* ("Personal Practicante: Lucía Mejía") y el reporte de incapacidades ("PP: reportar al correo lucia.mejias@prebel.com.co"). El chatbot ya los trata como un tipo de personal aparte, pero los documentos **no dicen quién atiende sus certificados laborales, sus inclusiones en la EPS ni dónde consultan sus días de vacaciones**. Mientras tanto, el chatbot les muestra el contacto de nómina (Lucía Mejía). | *Auxilios*, *Vinculación y nómina* |
 | 9 | El glosario nombra a las Business Partner (Nathalia León y Laura Jaramillo), pero no da su correo ni su teléfono. El acceso rápido "Mi BP" solo puede mostrar el nombre. | *Glosario Business Partner* |
+| 10 | En la tabla de días de vacaciones, "linda Salamanca" está en minúscula y la frase de la nómina operativa ("…la puedes hacer con ellos") no tiene punto final. El chatbot copia el texto tal cual, así que el error se ve en la respuesta. | *Vinculación y nómina* → 7 |
 
 ---
 

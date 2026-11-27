@@ -18,6 +18,7 @@ class StaffType(StrEnum):
     OPERATIVO = "operativo"
     IMPULSO_Y_MERCADO = "impulso_y_mercado"
     ADMINISTRATIVO = "administrativo"
+    PRACTICANTE = "practicante"  # Nombrado en Auxilios ("Personal Practicante") e incapacidades ("PP").
 
 
 class Site(StrEnum):
