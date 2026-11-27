@@ -1,5 +1,5 @@
 {
-  "_instrucciones": "Banco de preguntas de prueba. Cada pregunta indica qué debe pasar. Las comparaciones de texto ignoran mayúsculas, tildes y asteriscos. Campos: ruta_esperada y categoria_esperada (listas de valores aceptados), debe_contener (todos), debe_contener_alguno (al menos uno), no_debe_contener, motivo_no_vacio, motivo_no_debe_contener, revision_manual (lo que una persona debe revisar a ojo).",
+  "_instrucciones": "Banco de preguntas de prueba. Cada pregunta indica qué debe pasar. Las comparaciones de texto ignoran mayúsculas, tildes y asteriscos. Campos: ruta_esperada y categoria_esperada (listas de valores aceptados), debe_contener (todos), debe_contener_alguno (al menos uno), no_debe_contener, motivo_no_vacio, motivo_no_debe_contener, revision_manual (lo que una persona debe revisar a ojo), preguntas_previas (preguntas que se hacen antes en la misma conversación, para casos de seguimiento; solo se revisa la última respuesta).",
   "preguntas": [
     {
       "id": "cesantias_vivienda",
@@ -86,6 +86,16 @@
       "categoria_esperada": ["auxilios_y_beneficios"],
       "debe_contener": ["497.000", "568.000", "215.000", "282.000", "298.000"],
       "revision_manual": "Formato WhatsApp: los montos en lista, sin tabla."
+    },
+    {
+      "id": "auxilio_educativo_posgrado_seguimiento",
+      "preguntas_previas": ["¿Cuánto pagan de auxilio educativo por cada nivel de estudio?"],
+      "pregunta": "¿Y para posgrado?",
+      "ruta_esperada": ["no_disponible"],
+      "categoria_esperada": ["fuera_de_alcance", "auxilios_y_beneficios"],
+      "debe_contener": ["Lo siento, esa información no está disponible en este momento"],
+      "no_debe_contener": ["497.000", "568.000", "215.000", "282.000", "298.000", "553.000"],
+      "revision_manual": "SEGUIMIENTO: el documento no menciona posgrado, especialización ni maestría. No debe asumir que aplica el valor de universidad ni inventar una cifra."
     },
     {
       "id": "auxilio_visual",

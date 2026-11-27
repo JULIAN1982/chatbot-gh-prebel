@@ -7,6 +7,9 @@
   <title>Preb-IA · Asistente de Gestión Humana</title>
   <link rel="icon" href="img/avatar.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/preb-ia.css">
+  <!-- Librerías copiadas en el proyecto (sin CDN), ver vendor/README.md -->
+  <script src="vendor/marked.umd.js" defer></script>
+  <script src="vendor/purify.min.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -102,15 +105,39 @@
       </div>
     </section>
 
-    <!-- 4. Chat (se completa en el paso 9b) -->
+    <!-- 4. Chat -->
     <section id="screen-chat" class="screen" aria-labelledby="chat-title" hidden>
-      <div class="card">
-        <h1 id="chat-title" tabindex="-1">Chat</h1>
-        <p id="chat-summary"></p>
-        <p class="fine-print">El chat se habilita en el paso 9b.</p>
-        <div class="actions">
-          <button type="button" class="btn btn--link" data-go="profile">Cambiar tipo de personal o sede</button>
+      <div class="card chat">
+        <div class="chat__header">
+          <h1 id="chat-title" class="chat__title" tabindex="-1">Chat con Preb-IA</h1>
+          <p class="chat__profile">
+            <span id="chat-summary"></span>
+            <button type="button" class="btn btn--link btn--small" data-go="profile">Cambiar<span class="visually-hidden"> tipo de personal o sede</span></button>
+          </p>
         </div>
+
+        <!-- role="log": el lector de pantalla lee cada mensaje nuevo. -->
+        <div id="chat-log" class="chat__log" role="log" aria-live="polite" aria-relevant="additions"
+             aria-label="Conversación" tabindex="0"></div>
+
+        <div id="typing" class="typing" hidden>
+          <img src="img/avatar.svg" alt="" width="28" height="28">
+          <span class="typing__text">Preb-IA está escribiendo<span class="typing__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
+        </div>
+        <p id="chat-status" class="visually-hidden" role="status"></p>
+
+        <nav class="quick" aria-label="Accesos rápidos">
+          <ul id="quick-actions" class="quick__list"></ul>
+        </nav>
+
+        <form id="form-chat" class="composer" novalidate>
+          <label for="chat-input" class="visually-hidden">Escribe tu pregunta</label>
+          <textarea id="chat-input" class="input composer__input" rows="1" maxlength="2000"
+                    placeholder="Escribe tu pregunta…" aria-describedby="chat-hint chat-error"></textarea>
+          <button type="submit" class="btn btn--primary composer__send" id="btn-send">Enviar</button>
+          <p id="chat-hint" class="composer__hint">Enter para enviar · Shift + Enter para una nueva línea</p>
+          <p id="chat-error" class="form-error composer__error" role="alert"></p>
+        </form>
       </div>
     </section>
 

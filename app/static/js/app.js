@@ -1,4 +1,4 @@
-/* Preb-IA · chat web (paso 9a: portada, código de acceso y paso inicial).
+/* Preb-IA · chat web: portada, código de acceso, paso inicial y conversación.
    Sin librerías externas. Todo el texto se inserta con textContent (nunca
    innerHTML), así nada de lo que llega del servidor se ejecuta como código. */
 (function () {
@@ -8,7 +8,8 @@
   var STORE = {
     token: "prebia.session_token",
     staff: "prebia.staff_type",
-    site: "prebia.site"
+    site: "prebia.site",
+    transcript: "prebia.transcript"
   };
   var SCREENS = ["cover", "access", "profile", "chat"];
   var TITLES = {
@@ -17,7 +18,10 @@
     profile: "Antes de empezar · Preb-IA",
     chat: "Chat · Preb-IA"
   };
-  var config = { staff_types: [], sites: [], whatsapp_url: null, access_code_required: true };
+  var config = {
+    staff_types: [], sites: [], whatsapp_url: null, access_code_required: true,
+    welcome: "", quick_actions: []
+  };
 
   function $(id) { return document.getElementById(id); }
   function get(key) { try { return sessionStorage.getItem(key); } catch (e) { return null; } }
@@ -30,11 +34,12 @@
     });
     document.title = TITLES[name];
     if (name === "profile") { fillProfileForm(); }
-    if (name === "chat") { renderChatSummary(); }
+    if (name === "chat") { renderChatSummary(); startChat(); }
     if (moveFocus !== false) {
       // Lleva el foco al título: el lector de pantalla anuncia la pantalla nueva.
       var heading = document.querySelector("#screen-" + name + " h1");
-      if (heading) { heading.focus(); }
+      if (name === "chat") { $("chat-input").focus(); }
+      else if (heading) { heading.focus(); }
     }
     window.scrollTo(0, 0);
   }
@@ -82,8 +87,8 @@
 
   function renderChatSummary() {
     $("chat-summary").textContent =
-      "Tipo de personal: " + labelOf(config.staff_types, get(STORE.staff)) +
-      " · Sede: " + labelOf(config.sites, get(STORE.site));
+      labelOf(config.staff_types, get(STORE.staff)) +
+      " · Sede " + labelOf(config.sites, get(STORE.site));
   }
 
   // --- Código de acceso ------------------------------------------------------
@@ -171,11 +176,263 @@
     show("chat");
   }
 
+  // --- Chat (paso 9b) -----------------------------------------------------------
+  var MAX_SAVED_MESSAGES = 60;
+  var sending = false;
+
+  function loadTranscript() {
+    try { return JSON.parse(get(STORE.transcript) || "[]"); } catch (e) { return []; }
+  }
+  function saveTranscript(items) {
+    set(STORE.transcript, JSON.stringify(items.slice(-MAX_SAVED_MESSAGES)));
+  }
+
+  // Markdown → HTML limpio. DOMPurify quita todo lo que pueda ejecutar código
+  // y devuelve nodos (no texto HTML), así no se usa innerHTML.
+  function markdownToFragment(markdown) {
+    if (!window.marked || !window.DOMPurify) {
+      var fallback = document.createDocumentFragment();
+      var p = document.createElement("p");
+      p.textContent = markdown;
+      fallback.appendChild(p);
+      return fallback;
+    }
+    var html = window.marked.parse(markdown, { gfm: true, breaks: true });
+    var fragment = window.DOMPurify.sanitize(html, {
+      RETURN_DOM_FRAGMENT: true,
+      FORBID_TAGS: ["style", "img", "form", "input", "button", "textarea", "select", "iframe"],
+      FORBID_ATTR: ["style"]
+    });
+    // Tablas anchas: se desplazan de lado sin romper la burbuja.
+    Array.prototype.forEach.call(fragment.querySelectorAll("table"), function (table) {
+      var wrap = document.createElement("div");
+      wrap.className = "table-wrap";
+      wrap.tabIndex = 0;
+      wrap.setAttribute("role", "region");
+      wrap.setAttribute("aria-label", "Tabla");
+      table.parentNode.insertBefore(wrap, table);
+      wrap.appendChild(table);
+    });
+    return fragment;
+  }
+
+  function setupSanitizer() {
+    if (!window.DOMPurify) { return; }
+    // Los enlaces de las respuestas se abren en otra pestaña, de forma segura.
+    window.DOMPurify.addHook("afterSanitizeAttributes", function (node) {
+      if (node.tagName === "A" && node.getAttribute("href")) {
+        node.setAttribute("target", "_blank");
+        node.setAttribute("rel", "noopener noreferrer");
+      }
+    });
+  }
+
+  function hiddenLabel(text) {
+    var span = document.createElement("span");
+    span.className = "visually-hidden";
+    span.textContent = text;
+    return span;
+  }
+
+  function renderMessage(item) {
+    var row = document.createElement("div");
+    row.className = "msg msg--" + (item.role === "user" ? "user" : "bot");
+    var bubble = document.createElement("div");
+    bubble.className = "msg__bubble";
+
+    if (item.role === "user") {
+      bubble.appendChild(hiddenLabel("Tú: "));
+      bubble.appendChild(document.createTextNode(item.text));
+      row.appendChild(bubble);
+    } else {
+      var avatar = document.createElement("img");
+      avatar.className = "msg__avatar";
+      avatar.src = "img/avatar.svg";
+      avatar.alt = "";
+      row.appendChild(avatar);
+      bubble.appendChild(hiddenLabel("Preb-IA: "));
+
+      if (item.category) {
+        var tag = document.createElement("span");
+        tag.className = "msg__tag";
+        tag.appendChild(hiddenLabel("Categoría: "));
+        tag.appendChild(document.createTextNode(item.category.label));
+        bubble.appendChild(tag);
+      }
+
+      var body = document.createElement("div");
+      body.className = "msg__body";
+      body.appendChild(markdownToFragment(item.text));
+      bubble.appendChild(body);
+
+      if (item.notice) {
+        var notice = document.createElement("p");
+        notice.className = "msg__notice";
+        notice.textContent = item.notice;
+        bubble.appendChild(notice);
+      }
+
+      if (item.sources && item.sources.length) {
+        var details = document.createElement("details");
+        details.className = "msg__source";
+        var summary = document.createElement("summary");
+        summary.textContent = "Fuente oficial";
+        details.appendChild(summary);
+        var list = document.createElement("ul");
+        item.sources.forEach(function (source) {
+          var li = document.createElement("li");
+          li.textContent = source;
+          list.appendChild(li);
+        });
+        details.appendChild(list);
+        bubble.appendChild(details);
+      }
+      row.appendChild(bubble);
+    }
+    $("chat-log").appendChild(row);
+    scrollToBottom();
+  }
+
+  function scrollToBottom() {
+    var log = $("chat-log");
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function addMessage(item) {
+    var items = loadTranscript();
+    items.push(item);
+    saveTranscript(items);
+    renderMessage(item);
+  }
+
+  function renderQuickActions(actions) {
+    var list = $("quick-actions");
+    list.textContent = "";
+    (actions || []).forEach(function (label) {
+      var li = document.createElement("li");
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "quick__btn";
+      button.textContent = label;
+      button.addEventListener("click", function () { sendMessage(label); });
+      li.appendChild(button);
+      list.appendChild(li);
+    });
+  }
+
+  function startChat() {
+    var log = $("chat-log");
+    if (log.childElementCount) { return; } // Ya está dibujado.
+    var items = loadTranscript();
+    if (!items.length && config.welcome) {
+      items = [{ role: "bot", text: config.welcome }];
+      saveTranscript(items);
+    }
+    items.forEach(renderMessage);
+    renderQuickActions(config.quick_actions);
+  }
+
+  function setSending(value) {
+    sending = value;
+    $("btn-send").disabled = value;
+    $("btn-send").setAttribute("aria-busy", value ? "true" : "false");
+    Array.prototype.forEach.call(document.querySelectorAll(".quick__btn"), function (b) { b.disabled = value; });
+    $("typing").hidden = !value;
+    $("chat-status").textContent = value ? "Preb-IA está escribiendo…" : "";
+    if (value) { scrollToBottom(); }
+  }
+
+  function sessionExpired(message) {
+    try { sessionStorage.removeItem(STORE.token); } catch (e) { /* sin acceso */ }
+    window.alert(message);
+    show(config.access_code_required ? "access" : "cover");
+  }
+
+  function sendMessage(text) {
+    text = (text || "").trim();
+    var input = $("chat-input");
+    if (!text || sending) { return; }
+    setError("chat-error", "", null);
+    addMessage({ role: "user", text: text });
+    input.value = "";
+    autoResize();
+    setSending(true);
+
+    fetch("api/web/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + (get(STORE.token) || "")
+      },
+      body: JSON.stringify({ message: text, staff_type: get(STORE.staff), site: get(STORE.site) })
+    })
+      .then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          if (response.status === 401) {
+            var expired = new Error(data.detail || "Tu sesión expiró. Vuelve a entrar.");
+            expired.expired = true;
+            throw expired;
+          }
+          if (!response.ok) { throw new Error("No pude enviar tu mensaje. Inténtalo de nuevo."); }
+          return data;
+        });
+      })
+      .then(function (data) {
+        addMessage({
+          role: "bot",
+          text: data.answer,
+          notice: data.notice,
+          category: data.category,
+          sources: data.sources
+        });
+      })
+      .catch(function (error) {
+        if (error.expired) { sessionExpired(error.message); return; }
+        // El mensaje no se perdió: vuelve a la caja para reintentar.
+        input.value = text;
+        autoResize();
+        var items = loadTranscript();
+        items.pop();
+        saveTranscript(items);
+        var log = $("chat-log");
+        if (log.lastElementChild) { log.removeChild(log.lastElementChild); }
+        setError("chat-error", connectionMessage(error), null);
+      })
+      .then(function () {
+        setSending(false);
+        input.focus();
+      });
+  }
+
+  function autoResize() {
+    var input = $("chat-input");
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 144) + "px";
+  }
+
+  function setupComposer() {
+    var input = $("chat-input");
+    $("form-chat").addEventListener("submit", function (event) {
+      event.preventDefault();
+      sendMessage(input.value);
+    });
+    input.addEventListener("keydown", function (event) {
+      // Enter envía; Shift + Enter hace una nueva línea.
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        sendMessage(input.value);
+      }
+    });
+    input.addEventListener("input", autoResize);
+  }
+
   // --- Inicio -------------------------------------------------------------------
   function init() {
     $("btn-start-web").addEventListener("click", startWebChat);
     $("form-access").addEventListener("submit", submitAccess);
     $("form-profile").addEventListener("submit", submitProfile);
+    setupComposer();
+    setupSanitizer();
     Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (button) {
       button.addEventListener("click", function () { show(button.getAttribute("data-go")); });
     });

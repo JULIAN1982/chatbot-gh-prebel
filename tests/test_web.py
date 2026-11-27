@@ -129,3 +129,72 @@ def test_page_has_required_texts_and_accessibility_basics():
         assert text in html
     assert html.count("<legend>") == 2 and 'role="alert"' in html
     assert ".innerHTML" not in (STATIC / "js" / "app.js").read_text(encoding="utf-8")
+
+
+# --- Chat (paso 9b) -----------------------------------------------------------------
+
+from app.brain.assistant import Assistant  # noqa: E402
+from app.channels.deps import get_assistant  # noqa: E402
+from app.storage.history import HistoryStore  # noqa: E402
+from tests.test_brain import FakeLLM, block  # noqa: E402
+
+
+@pytest.fixture
+def chat_client(client, tmp_path):
+    fake = FakeLLM("**Requisitos:**\n\n| A | B |\n|---|---|\n| 1 | 2 |\n" + block(
+        fuente="Creditos_Prebel_20260310.md → Vivienda; Vinculación_y_nomina_20260310.md → 2. Cesantías"))
+    assistant = Assistant(llm=fake, history=HistoryStore(tmp_path / "h.db"), user_id_salt="sal-prueba")
+    client.app.dependency_overrides[get_assistant] = lambda: assistant
+    token = client.post("/api/web/session", json={"access_code": "codigo-prueba"}).json()["session_token"]
+    client.headers["Authorization"] = f"Bearer {token}"
+    client.fake = fake
+    return client
+
+
+def test_config_includes_welcome_and_quick_actions(client):
+    data = client.get("/api/web/config").json()
+    assert data["welcome"].startswith("¡Hola! Soy Preb-IA")
+    assert data["quick_actions"] == ["Nómina", "Créditos", "Auxilios", "Mi BP", "Hablar con alguien"]
+
+
+def test_chat_returns_markdown_category_notice_and_readable_sources(chat_client):
+    data = chat_client.post("/api/web/chat", json={
+        "message": "¿Cesantías?", "staff_type": "administrativo", "site": "comercial"}).json()
+    assert "| A | B |" in data["answer"]  # La web conserva las tablas.
+    assert data["category"] == {"value": "vinculacion_y_nomina", "label": "Vinculación y nómina"}
+    assert data["notice"].startswith("Este chatbot de Gestión Humana")
+    assert data["sources"] == ["Créditos (10/03/2026) → Vivienda", "Vinculación y nómina (10/03/2026) → 2. Cesantías"]
+    assert "tipo_personal: administrativo" in chat_client.fake.last_messages[-1]["content"]
+
+
+def test_menu_has_no_category_and_brings_quick_actions(chat_client):
+    data = chat_client.post("/api/web/chat", json={"message": "hola"}).json()
+    assert data["category"] is None and data["notice"] is None
+    assert data["quick_actions"]
+
+
+def test_chat_remembers_the_conversation_of_the_session(chat_client):
+    chat_client.post("/api/web/chat", json={"message": "¿Cesantías?"})
+    chat_client.post("/api/web/chat", json={"message": "¿Y cuánto tarda?"})
+    assert len(chat_client.fake.last_messages) == 4  # sistema + pregunta y respuesta anteriores + nueva
+
+
+@pytest.mark.parametrize("header", ["", "Bearer ", "Bearer " + "a" * 32 + "." + "b" * 32])
+def test_chat_requires_a_valid_session(chat_client, header):
+    chat_client.headers["Authorization"] = header
+    response = chat_client.post("/api/web/chat", json={"message": "hola"})
+    assert response.status_code == 401
+
+
+def test_chat_rejects_empty_or_huge_messages(chat_client):
+    assert chat_client.post("/api/web/chat", json={"message": ""}).status_code == 422
+    assert chat_client.post("/api/web/chat", json={"message": "x" * 2001}).status_code == 422
+
+
+def test_vendor_libraries_are_local_with_licenses():
+    vendor = STATIC / "vendor"
+    assert "marked v18" in (vendor / "marked.umd.js").read_text(encoding="utf-8")[:200]
+    assert "DOMPurify 3" in (vendor / "purify.min.js").read_text(encoding="utf-8")[:200]
+    assert (vendor / "LICENSE-marked.txt").exists() and (vendor / "LICENSE-dompurify.txt").exists()
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert html.index("vendor/purify.min.js") < html.index("js/app.js")

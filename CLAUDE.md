@@ -147,7 +147,20 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
   - Página en `app/static/` (`index.html`, `css/preb-ia.css`, `js/app.js`, `img/avatar.svg`, `fonts/` con Roboto 400/500/700 y su licencia OFL).
   - El token, el tipo de personal y la sede se guardan en `sessionStorage` (se borran al cerrar la pestaña) y viajarán con cada mensaje.
   - `main.py` sirve la página en `/` y pone una CSP (Content-Security-Policy) que solo permite archivos propios; `/docs` queda excluido de la CSP.
-  - El JS nunca usa `innerHTML` (en 9b, el Markdown se sanitizará).
+  - El JS nunca usa `innerHTML`.
+- **Implementación 9b:**
+  - `POST /api/web/chat` exige `Authorization: Bearer <sesión>` y usa el mismo cerebro (`app/channels/deps.py`, compartido con `/dev`). El usuario del historial es `web:<id de sesión>`. La respuesta trae el Markdown, `notice`, la categoría con su nombre legible (null en el menú; `glosario_bp` se muestra como "Business Partner y conceptos"), las fuentes con el nombre legible del documento y los accesos rápidos.
+  - `GET /api/web/config` trae también la bienvenida (`WEB_MENU` aprobado) y los accesos rápidos. La bienvenida se dibuja en la página y no genera métrica, porque el empleado aún no ha escrito nada.
+  - Markdown con **marked 18.3.0** y limpieza con **DOMPurify 3.5.0**, copiadas en `app/static/vendor/` con sus licencias.
+    - DOMPurify entrega nodos (`RETURN_DOM_FRAGMENT`), no texto HTML. Se prohíben `img`, `style`, formularios e `iframe`.
+    - Los enlaces se abren en otra pestaña con `rel="noopener noreferrer"` y las tablas anchas se desplazan de lado.
+  - La conversación se guarda en `sessionStorage` (últimos 60 mensajes), así que recargar no la borra.
+  - Si falla la red, el mensaje vuelve a la caja para reintentar. Si la sesión no es válida (401), se pide entrar de nuevo.
+  - Accesibilidad:
+    - La conversación es `role="log"` y anuncia "Preb-IA está escribiendo…" con `role="status"`.
+    - Cada mensaje lleva "Tú:" o "Preb-IA:" oculto para el lector de pantalla.
+    - "Fuente oficial" usa `<details>` nativo, que funciona con teclado.
+    - Enter envía y Shift+Enter hace una nueva línea.
 
 ### Identidad visual (de prebel.com)
 
@@ -197,6 +210,7 @@ Ajustes tras la comparación:
 - En WhatsApp, respuestas concisas.
 - Se quitó "50 smlmv" de `credito_vivienda`, porque la pregunta solo pide tasa y plazo.
 - `traslado_eps` sigue exigiendo "1 año".
+- Paso 9b: se agregó el caso de seguimiento `auxilio_educativo_posgrado_seguimiento` ("¿Y para posgrado?" después del auxilio educativo). Se espera no disponible y ninguna cifra del auxilio educativo, porque el documento no menciona posgrado. El banco ahora tiene **35 preguntas** y admite `preguntas_previas`: `compare_models` las hace antes, en la misma conversación, con un historial temporal.
 
 Verificación final (2026-11-27): con `LLM_MAX_TOKENS=2500`, Haiku respondió completas las 6 preguntas afectadas (6/6). La primera consulta escribe el caché (≈ $0,005) y las siguientes lo leen (≈ $0,001 cada una).
 - Cambiar de proveedor o de modelo = editar `LLM_BASE_URL`, `LLM_API_KEY` y `LLM_MODEL` en el `.env`.
@@ -237,7 +251,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | ✅ Hecho (prueba en vivo OK, textos aprobados, practicante agregado) |
 | 7 | Formato por canal + aviso final | ✅ Hecho (prueba en vivo OK; aviso solo en respuestas del modelo) |
 | 8 | Métricas SQL Server + respaldo + vistas | ✅ Hecho (prueba en vivo OK: filas en SQL Server, respaldo y reenvío) |
-| 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | 🟡 (a) ✅ hecho (prueba en vivo OK, textos aprobados); (b) en curso; (c) pendiente |
+| 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | 🟡 (a) ✅ hecho; (b) ✅ hecho (prueba en vivo OK, textos aprobados); (c) en curso |
 | 10 | WhatsApp (número de prueba de Meta + ngrok) | Pendiente |
 | 11 | Docker | Pendiente |
 | 12 | Ensayo de la demo + README | Pendiente |

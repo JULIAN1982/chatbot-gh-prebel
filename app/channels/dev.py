@@ -4,32 +4,16 @@ Solo se activa cuando APP_ENV=development. No es un canal real: muestra
 también la clasificación y los datos técnicos, que el usuario final nunca ve.
 """
 
-from functools import lru_cache
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.brain.assistant import Assistant
 from app.brain.schemas import Channel, Classification, Site, StaffType
+from app.channels.deps import get_assistant, get_history
 from app.config import get_settings
-from app.storage.history import HistoryStore
-from app.storage.metrics import MetricsRecorder
 from app.storage.user_id import hash_user_id
 
 router = APIRouter(prefix="/dev", tags=["Pruebas (solo desarrollo)"])
-
-
-@lru_cache
-def get_assistant() -> Assistant:
-    """Crea el cerebro una sola vez (carga instrucciones, documentos e historial)."""
-    settings = get_settings()
-    history = HistoryStore(settings.history_db_file, settings.history_max_turns)
-    return Assistant(
-        history=history,
-        user_id_salt=settings.user_id_salt.get_secret_value(),
-        intranet_url=settings.intranet_url,
-        metrics=MetricsRecorder.from_settings(settings),
-    )
 
 
 def _require_salt() -> str:
@@ -116,6 +100,4 @@ def ask(body: AskRequest, assistant: Assistant = Depends(get_assistant)) -> AskR
 @router.delete("/history/{user_id}")
 def forget(user_id: str) -> dict[str, bool]:
     """Borra la conversación y el perfil de un usuario (como "Salir y borrar mis datos")."""
-    settings = get_settings()
-    store = HistoryStore(settings.history_db_file, settings.history_max_turns)
-    return {"deleted": store.delete_user(hash_user_id(user_id, _require_salt()))}
+    return {"deleted": get_history().delete_user(hash_user_id(user_id, _require_salt()))}

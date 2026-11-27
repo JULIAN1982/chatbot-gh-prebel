@@ -68,3 +68,28 @@ def test_whatsapp_format_checks():
 def test_model_must_not_write_the_ai_notice():
     ev = evaluate({"id": "x"}, reply("Respuesta. Este chatbot ... puede cometer errores."))
     assert not ev.passed
+
+
+def test_follow_up_questions_share_the_conversation(monkeypatch, tmp_path):
+    """Las preguntas con "preguntas_previas" se hacen en la misma conversación."""
+    from app.config import Settings
+    from scripts import compare_models
+    from tests.test_brain import FakeLLM, block
+
+    fake = FakeLLM("Respuesta.\n" + block())
+    settings = Settings(_env_file=None, llm_base_url="http://x", llm_api_key="k", llm_model="m")
+    monkeypatch.setattr(compare_models, "get_settings", lambda: settings)
+    monkeypatch.setattr(compare_models, "LLMClient", lambda s: fake)
+    question = {"id": "seguimiento", "preguntas_previas": ["¿Auxilio educativo?"], "pregunta": "¿Y para posgrado?"}
+    compare_models.run_model("modelo/prueba", [question], str(tmp_path))
+    contents = [m["content"] for m in fake.last_messages]
+    assert contents[1] == "¿Auxilio educativo?"  # La pregunta previa llega como historial.
+    assert contents[-1].endswith("¿Y para posgrado?")
+
+
+def test_bank_has_posgrado_follow_up():
+    from scripts.model_eval import load_bank
+
+    case = next(q for q in load_bank() if q["id"] == "auxilio_educativo_posgrado_seguimiento")
+    assert case["preguntas_previas"] and case["ruta_esperada"] == ["no_disponible"]
+    assert "298.000" in case["no_debe_contener"]

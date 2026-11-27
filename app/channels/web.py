@@ -1,8 +1,8 @@
 """Canal web Preb-IA: rutas que usa la página (app/static/).
 
-Paso 9a:
-    GET  /api/web/config   → datos para la portada (enlace de WhatsApp, opciones)
+    GET  /api/web/config   → datos para la portada y el chat (opciones, bienvenida)
     POST /api/web/session  → valida el código de acceso (si hay) y entrega una sesión
+    POST /api/web/chat     → envía un mensaje al cerebro (requiere la sesión)
 
 La sesión es un identificador aleatorio firmado: el servidor puede comprobar
 que lo emitió él sin guardarlo en ninguna parte. Ese identificador es el
@@ -16,10 +16,14 @@ import secrets
 import threading
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.brain.schemas import Site, StaffType
+from app.brain import messages as msg
+from app.brain.assistant import Assistant
+from app.brain.knowledge import KNOWLEDGE_FILES
+from app.brain.schemas import Category, Channel, Site, StaffType
+from app.channels.deps import get_assistant
 from app.config import Settings, get_settings
 
 router = APIRouter(prefix="/api/web", tags=["Chat web"])
@@ -37,6 +41,40 @@ SITE_LABELS = {
     Site.RIONEGRO: "Rionegro",
     Site.FUERA_DE_SEDE: "Fuera de sede",
 }
+
+# Etiqueta de categoría que se muestra en cada respuesta (el menú no lleva).
+CATEGORY_LABELS = {
+    Category.VINCULACION_Y_NOMINA: "Vinculación y nómina",
+    Category.CREDITOS_Y_CONDICIONES: "Créditos",
+    Category.AUXILIOS_Y_BENEFICIOS: "Auxilios y beneficios",
+    Category.GLOSARIO_BP: "Business Partner y conceptos",
+    Category.INTRANET_DATOS_SENSIBLES: "Datos personales",
+    Category.ESCALAMIENTO_GH: "Contactos de Gestión Humana",
+    Category.FUERA_DE_ALCANCE: "Fuera de alcance",
+}
+
+# Nombre legible de cada documento para el panel "Fuente oficial".
+DOCUMENT_TITLES = {
+    "Auxilios_y_beneficios_Prebel_20260310.md": "Auxilios y beneficios (10/03/2026)",
+    "Creditos_Prebel_20260310.md": "Créditos (10/03/2026)",
+    "Vinculación_y_nomina_20260310.md": "Vinculación y nómina (10/03/2026)",
+    "Glosario_Business_Partner_20260922.md": "Glosario Business Partner (22/09/2026)",
+}
+assert set(DOCUMENT_TITLES) == set(KNOWLEDGE_FILES)
+
+
+def readable_sources(fuente: str) -> list[str]:
+    """ "Creditos_Prebel_20260310.md → Vivienda; ..." → ["Créditos (10/03/2026) → Vivienda", ...]"""
+    sources = []
+    for part in re.split(r"\s*;\s*|\n+", fuente or ""):
+        part = part.strip()
+        if not part:
+            continue
+        for file_name, title in DOCUMENT_TITLES.items():
+            part = part.replace(file_name, title)
+        sources.append(part)
+    return sources
+
 
 # Freno a quien intente adivinar el código: máximo de intentos fallidos por
 # dirección IP en una ventana de tiempo.
@@ -102,6 +140,8 @@ class Option(BaseModel):
 class WebConfig(BaseModel):
     whatsapp_url: str | None = Field(description="Enlace wa.me del bot, o null si no está configurado.")
     access_code_required: bool = Field(description="False si WEB_ACCESS_CODE está vacío: se entra sin código.")
+    welcome: str = Field(description="Mensaje de bienvenida del chat (menú web aprobado).")
+    quick_actions: list[str] = Field(description="Botones de acceso rápido.")
     staff_types: list[Option]
     sites: list[Option]
 
@@ -112,6 +152,8 @@ def web_config(settings: Settings = Depends(get_settings)) -> WebConfig:
     return WebConfig(
         whatsapp_url=f"https://wa.me/{digits}?text=Hola" if digits else None,
         access_code_required=bool(settings.web_access_code.get_secret_value()),
+        welcome=msg.WEB_MENU,
+        quick_actions=msg.QUICK_ACTIONS,
         staff_types=[Option(value=k.value, label=v) for k, v in STAFF_TYPE_LABELS.items()],
         sites=[Option(value=k.value, label=v) for k, v in SITE_LABELS.items()],
     )
@@ -152,3 +194,57 @@ def create_session(
 
     limiter.reset(client)
     return SessionResponse(session_token=issue_session_token(salt))
+
+
+# --- Chat (paso 9b) ---------------------------------------------------------------
+
+def session_id_from_header(
+    authorization: str = Header(default="", description="Bearer <session_token>"),
+    settings: Settings = Depends(get_settings),
+) -> str:
+    token = authorization.removeprefix("Bearer ").strip()
+    session_id = verify_session_token(token, settings.user_id_salt.get_secret_value())
+    if session_id is None:
+        raise HTTPException(401, "Tu sesión no es válida o expiró. Vuelve a entrar.")
+    return session_id
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    staff_type: StaffType | None = None
+    site: Site | None = None
+
+
+class CategoryTag(BaseModel):
+    value: str
+    label: str
+
+
+class ChatResponse(BaseModel):
+    answer: str = Field(description="Respuesta en Markdown (la página la sanitiza antes de mostrarla).")
+    notice: str | None = Field(description="Aviso de IA (solo en respuestas redactadas por el modelo).")
+    category: CategoryTag | None = Field(description="Etiqueta de categoría; null en el menú.")
+    sources: list[str] = Field(description="Panel 'Fuente oficial': documento → sección.")
+    quick_actions: list[str]
+
+
+@router.post("/chat", response_model=ChatResponse)
+def chat(
+    body: ChatRequest,
+    session_id: str = Depends(session_id_from_header),
+    assistant: Assistant = Depends(get_assistant),
+) -> ChatResponse:
+    """Responde un mensaje del chat web. La función es normal (no async):
+    FastAPI la ejecuta en otro hilo, así una consulta lenta no frena a las demás."""
+    reply = assistant.answer(
+        body.message, Channel.WEB, body.staff_type, body.site, user_id=f"web:{session_id}"
+    )
+    category = reply.classification.categoria_consulta
+    return ChatResponse(
+        answer=reply.text,
+        notice=reply.notice,
+        category=CategoryTag(value=category.value, label=CATEGORY_LABELS[category])
+        if category in CATEGORY_LABELS else None,
+        sources=readable_sources(reply.classification.fuente),
+        quick_actions=reply.quick_actions,
+    )

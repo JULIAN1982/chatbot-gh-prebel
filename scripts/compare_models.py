@@ -14,6 +14,7 @@ GASTA CRÉDITO: con 2 modelos y todo el banco, menos de $0,50 USD.
 import argparse
 import json
 import sys
+import tempfile
 import time
 from dataclasses import asdict
 from datetime import datetime
@@ -25,26 +26,31 @@ from app.brain.assistant import Assistant
 from app.brain.llm_client import LLMClient
 from app.brain.schemas import Channel, Site, StaffType
 from app.config import PROJECT_ROOT, get_settings
+from app.storage.history import HistoryStore
 from scripts.model_eval import evaluate, load_bank
 
 DEFAULT_MODELS = ["anthropic/claude-haiku-5.5", "google/gemma-4-31b-it"]
 REPORTS_DIR = PROJECT_ROOT / "data" / "reportes"
 
 
-def run_model(model: str, questions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def run_model(model: str, questions: list[dict[str, Any]], history_dir: str) -> list[dict[str, Any]]:
     settings = get_settings().model_copy(update={"llm_model": model})
-    assistant = Assistant(llm=LLMClient(settings))
+    # Historial temporal (se borra al terminar): solo lo usan las preguntas de
+    # seguimiento ("preguntas_previas"). Las demás se hacen sin memoria.
+    history = HistoryStore(f"{history_dir}/{model.replace('/', '_')}.db")
+    assistant = Assistant(llm=LLMClient(settings), history=history, user_id_salt="banco")
     rows = []
     total = len(questions)
     print(f"\n=== {model} ({total} preguntas) ===")
 
     for n, q in enumerate(questions, start=1):
-        reply = assistant.answer(
-            q["pregunta"],
-            Channel(q.get("canal", "web")),
-            StaffType(q["tipo_personal"]) if q.get("tipo_personal") else None,
-            Site(q["sede"]) if q.get("sede") else None,
-        )
+        channel = Channel(q.get("canal", "web"))
+        staff_type = StaffType(q["tipo_personal"]) if q.get("tipo_personal") else None
+        site = Site(q["sede"]) if q.get("sede") else None
+        user_id = f"banco:{q['id']}" if q.get("preguntas_previas") else None
+        for previous in q.get("preguntas_previas", []):
+            assistant.answer(previous, channel, staff_type, site, user_id=user_id)
+        reply = assistant.answer(q["pregunta"], channel, staff_type, site, user_id=user_id)
         ev = evaluate(q, reply)
         mark = "✅" if ev.passed else "❌"
         cost = f"${reply.cost_usd:.4f}" if reply.cost_usd is not None else "$ n/d"
@@ -130,7 +136,10 @@ def write_report(results: dict[str, list[dict[str, Any]]], stamp: str) -> tuple[
         ctx = ", ".join(
             f"{k}={q[k]}" for k in ("canal", "tipo_personal", "sede") if q.get(k)
         ) or "canal=web"
-        lines += [f"### {qid}", "", f"**Pregunta:** {q['pregunta']}  ", f"**Contexto:** {ctx}"]
+        lines += [f"### {qid}", ""]
+        for previous in q.get("preguntas_previas", []):
+            lines.append(f"**Pregunta previa:** {previous}  ")
+        lines += [f"**Pregunta:** {q['pregunta']}  ", f"**Contexto:** {ctx}"]
         if q.get("revision_manual"):
             lines.append(f"**👀 Revisar a ojo:** {q['revision_manual']}")
         for r in rows:
@@ -176,7 +185,8 @@ def main() -> int:
         questions = [q for q in questions if q["id"] in wanted]
 
     started = time.perf_counter()
-    results = {model: run_model(model, questions) for model in args.models}
+    with tempfile.TemporaryDirectory() as history_dir:
+        results = {model: run_model(model, questions, history_dir) for model in args.models}
 
     print("\n=== Resumen ===")
     for model, rows in results.items():
