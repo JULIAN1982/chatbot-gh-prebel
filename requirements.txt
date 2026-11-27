@@ -5,3 +5,8 @@
 fastapi==0.165.0
 # Programa que pone en marcha la app FastAPI
 uvicorn[standard]==0.54.0
+
+# Cliente del modelo de lenguaje (formato OpenAI, sirve para OpenRouter y otros)
+openai==3.60.0
+# Lee la configuración del archivo .env
+pydantic-settings==2.16.3

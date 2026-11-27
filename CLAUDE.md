@@ -145,9 +145,12 @@ Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaj
 
 ## Modelo de lenguaje (LLM)
 
-- Por ahora, un **modelo gratuito de OpenRouter**. El `.env.example` trae comentado un **modelo de pago de respaldo** para el día de la demo.
+- **Modelo elegido (2026-11-27): `anthropic/claude-haiku-5.5`** vía OpenRouter (de pago, ≈ $0,23 USD por cada 100 consultas; el usuario tiene $10 de crédito).
+- **Alternativa: `google/gemma-4-31b-it`** (de pago, ≈ $0,42 por cada 100 consultas). La versión gratuita `:free` se descartó porque fallaba por saturación.
+- En el **paso 4** se comparan **ambos modelos** con el banco de preguntas. El resultado decide el modelo final.
 - Cambiar de proveedor o de modelo = editar `LLM_BASE_URL`, `LLM_API_KEY` y `LLM_MODEL` en el `.env`.
-- Riesgos: los modelos gratuitos tienen límites de uso, a veces fallan y su calidad varía. El banco de pruebas (`tests/`) decide si un modelo sirve.
+- Optimización futura: caché de prompt (las instrucciones y los 4 documentos son iguales en cada consulta). Por eso el contenido fijo va primero en el prompt y los datos de cada conversación van al final.
+- **Nunca abrir ni leer el `.env` del usuario.** Las pruebas que llaman al modelo las ejecuta el usuario, salvo que autorice otra cosa.
 
 ## Stack técnico
 
@@ -176,9 +179,9 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 |---|---|---|
 | 0 | Entorno: venv, git, `.gitignore`, `.env.example` | ✅ Hecho |
 | 1 | Esqueleto FastAPI con `/health` | ✅ Hecho |
-| 2 | Conexión al modelo (`llm_client.py`) | Pendiente |
+| 2 | Conexión al modelo (`llm_client.py`) | ✅ Hecho (ping OK con Claude Haiku 5.5) |
 | 3 | Cerebro mínimo + JSON de clasificación (`formato_salida.md`) | Pendiente |
-| 4 | Banco de preguntas de prueba | Pendiente |
+| 4 | Banco de preguntas de prueba + comparación Claude Haiku 5.5 vs. Gemma 4 31B | Pendiente |
 | 5 | Memoria SQLite + tipo de personal + sede + recurrencia | Pendiente |
 | 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | Pendiente |
 | 7 | Formato por canal + aviso final | Pendiente |
