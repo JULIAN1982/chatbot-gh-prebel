@@ -1,0 +1,204 @@
+# CLAUDE.md — Chatbot de Gestión Humana · Prebel S.A.S. BIC
+
+## Contexto del proyecto
+
+- **Cliente:** Prebel S.A.S. BIC, fabricante colombiano de cosméticos.
+- **Origen:** reto empresarial de EstudIA.
+- **Problema:** los empleados (operativos y administrativos) no saben cómo canalizar sus preguntas sobre trámites de Gestión Humana. Hoy existe un GPT público en ChatGPT; el objetivo es llevar ese asistente a **WhatsApp** y a un **chat web**.
+- **Usuarios:** todos los empleados de Prebel, con consultas diarias.
+- **Sensibilidad de datos:** la información es interna pero **no sensible**.
+
+## Estado del proyecto
+
+- Es un **prototipo para presentar a Prebel**. **Aún no está aprobado para producción.**
+- La **demo corre en el computador del usuario** (Windows, Python 3.13), expuesta a internet con **ngrok** (dominio fijo gratuito recomendado).
+- Si Prebel lo aprueba, el despliegue final será en su **servidor local (on-premise)** con Docker. Diseñar pensando en ese paso, sin sobredimensionar el prototipo.
+- **Arquitectura aprobada por el usuario el 2026-11-27** (ver abajo). Avance en "Orden de construcción".
+
+## Recursos que aporta Prebel
+
+- Una **línea celular** para WhatsApp (se usará después; la demo usa el **número de prueba de Meta**).
+- Un **servidor local (on-premise)** para el despliegue final, si se aprueba.
+
+## Base de conocimiento y system prompt
+
+- Única fuente de verdad: los **4 documentos de conocimiento** en [knowledge/](knowledge/):
+  1. `Auxilios_y_beneficios_Prebel_20260310.md`
+  2. `Creditos_Prebel_20260310.md`
+  3. `Vinculación_y_nomina_20260310.md`
+  4. `Glosario_Business_Partner_20260922.md`
+- [knowledge/Instrucciones_Tono_Ejemplos_Restricciones.md](knowledge/Instrucciones_Tono_Ejemplos_Restricciones.md) es el original de reglas. **Todo `knowledge/` es material oficial de Prebel: NUNCA modificarlo.** El original de instrucciones no se carga como conocimiento.
+- **El system prompt es [prompts/instrucciones_bot.md](prompts/instrucciones_bot.md)**, versión adaptada y **OBLIGATORIA**. Cambios respecto al original:
+  - Nombra los 4 documentos, dice "cuatro archivos" en la prohibición y "Sin alterar significado" aplica a los 4.
+  - Dice "Este asistente" en vez de "Este asistente GPT".
+  - **El aviso final de IA lo agrega el código, no el modelo.** El prompt le indica al modelo que no lo escriba.
+  - Agrega la sección "Formato por canal".
+  - El mensaje de no disponibilidad, los ejemplos y las restricciones se conservan intactos.
+- Las instrucciones técnicas de formato de salida (el JSON de clasificación) irán en un archivo aparte, `prompts/formato_salida.md`, que el código añade después de `instrucciones_bot.md`. Así el prompt principal sigue siendo legible para Gestión Humana.
+- Las contradicciones encontradas en los documentos están en [docs/brechas_documentacion.md](docs/brechas_documentacion.md), para presentarlas a Prebel.
+
+### Regla de oro
+
+Si la respuesta **no está en los `.md`**, el bot **NO inventa, NO deduce y NO busca en internet**. Responde exactamente:
+
+> "Lo siento, esa información no está disponible en este momento, ya que mi conocimiento se limita únicamente a los documentos cargados."
+
+### Aviso final (lo agrega el código)
+
+Va al final de las respuestas del modelo, **excepto** en el menú y en el mensaje de no disponibilidad. Texto exacto:
+
+> "Este chatbot de Gestión Humana funciona con inteligencia artificial y puede cometer errores. Te recomendamos validar la información o resolver cualquier duda con Stefanny Pulgarín, Analista de Bienestar y RSE, o Michell Román, Asistente Gestión Humana."
+
+## Arquitectura aprobada
+
+### Dos canales, un solo cerebro
+
+- **WhatsApp Cloud API** (webhook) y **chat web "Preb-IA"**. Ambos llaman al **mismo cerebro**. Cada canal solo recibe el mensaje y da formato a la respuesta. No duplicar lógica entre canales.
+- Flujo del cerebro: **enrutador → historial (SQLite) → modelo → formateador por canal → aviso final → métricas**.
+- WhatsApp: verificar la firma `X-Hub-Signature-256`, responder 200 de inmediato, procesar en segundo plano, descartar mensajes duplicados por su ID y respetar el límite de 4096 caracteres.
+
+### Piezas del cerebro (`app/brain/`)
+
+| Pieza | Responsabilidad |
+|---|---|
+| `knowledge.py` | Carga `instrucciones_bot.md` + `formato_salida.md` + los 4 documentos completos en cada consulta (unas 12.000 palabras, caben; no se usa base vectorial). |
+| `llm_client.py` | **Único** punto de llamada al modelo. API compatible con OpenAI. Proveedor y modelo se cambian solo con el `.env`. |
+| `router.py` | Resuelve sin modelo: menú, derivación ("hablar con alguien"), datos sensibles (salario propio, desprendible, saldo de vacaciones, datos personales → `INTRANET_URL`) y enmascarado de cédulas y teléfonos. |
+| `formatter.py` | Formato por canal + aviso final. |
+| `messages.py` | Textos fijos (menú, derivación, intranet). Se presentan al usuario para aprobación antes de usarlos. |
+| `assistant.py` | Orquesta el flujo. |
+
+### Formato de respuesta por canal
+
+| Canal    | Tablas | Negrita                  | Menú                          |
+|----------|--------|--------------------------|-------------------------------|
+| WhatsApp | **No** (el código convierte las tablas en listas como red de seguridad) | `*texto*` (un asterisco) | Texto con números |
+| Web      | Sí     | Markdown normal          | Botones de acceso rápido      |
+
+### Tipo de personal y sede
+
+- Tipo de personal: `operativo`, `impulso_y_mercado`, `administrativo`.
+- Sede: `productora`, `comercial`, `rionegro`, `fuera_de_sede` (las del Glosario).
+- **Web:** el paso inicial pide **tipo de personal y sede**.
+- **WhatsApp:** el bot pregunta el tipo de personal la primera vez. La sede la pregunta **solo cuando hace falta** (por ejemplo, "Mi BP"). Ambos datos se guardan en SQLite.
+- Los dos se pasan al modelo, para responder según el público, y se guardan en las métricas.
+- **Derivación:** contacto según el tipo de nómina, usando **solo** los contactos que aparecen en los documentos.
+
+### Memoria (SQLite)
+
+- Historial de los últimos `HISTORY_MAX_TURNS` mensajes por usuario. En WhatsApp el usuario se identifica por su número, y en la web por un ID de sesión del navegador.
+- También guarda el tipo de personal y la fecha del primer contacto (para calcular `es_recurrente`).
+- "Salir y borrar mis datos" (web) borra el historial y la sesión. Las métricas ya están anonimizadas y se conservan. Antes de borrar, el botón pide confirmación con este texto exacto: **"Se borrará tu conversación. Solo se conservan estadísticas anónimas de uso."**
+
+### Métricas (SQL Server, con respaldo en archivo)
+
+- Una fila por interacción. **Nunca se muestran al usuario.**
+- Si SQL Server falla, la fila se escribe en `METRICS_FALLBACK_PATH` (JSONL) y `scripts/resend_metrics.py` la reenvía después. El bot sigue respondiendo.
+- Campos **obligatorios (definidos por Gestión Humana)**:
+
+| Campo | Valores / regla |
+|---|---|
+| `timestamp` | Fecha y hora de la interacción |
+| `telefono_id` | Hash (con `USER_ID_SALT`) del teléfono; en web, del ID de sesión |
+| `es_recurrente` | `true` si ese id ya tenía interacciones antes |
+| `categoria_consulta` | `vinculacion_y_nomina` \| `creditos_y_condiciones` \| `auxilios_y_beneficios` \| `glosario_bp` \| `intranet_datos_sensibles` \| `escalamiento_gh` \| `fuera_de_alcance` \| `menu_saludo` |
+| `tema_especifico` | Texto libre corto (ej. "retiro de cesantías", "crédito vivienda", "incapacidades") |
+| `ruta_tomada` | `autoservicio_kb` \| `redirigido_intranet` \| `escalado_gh` \| `no_disponible` \| `menu` |
+| `requirio_escalamiento` | `true` / `false` |
+| `motivo_o_brecha` | Causa del escalamiento, ambigüedad o vacío en la documentación |
+
+- `menu_saludo` / `menu` (saludos, menú y accesos rápidos sin pregunta) **sí se registran**. Los pone el enrutador.
+- Campos adicionales: `canal`, `tipo_personal`, `sede`, `pregunta_enmascarada` (cédulas y teléfonos ocultos), `tiempo_respuesta_ms`, `modelo`, `error`.
+- **Quién clasifica:** el modelo devuelve la clasificación (categoría, tema, ruta, motivo) **en la misma llamada**, como un bloque JSON aparte de la respuesta. El código separa ese bloque antes de mostrar la respuesta. Si el JSON no es válido, se usan valores por defecto y se anota en `error`. En los casos que resuelve el enrutador, la clasificación la pone el código. `no_disponible` se detecta también comparando con el mensaje exacto de no disponibilidad.
+- **Vistas SQL de indicadores:** consultas por día y categoría, % autoservicio vs. escalamiento, top temas, top brechas y usuarios recurrentes.
+- Datos de conexión en el `.env`. Desde Docker se usa `host.docker.internal` con usuario y contraseña de SQL Server.
+
+### Chat web Preb-IA (`app/static/`)
+
+- **Portada:** "Hola, soy Preb-IA", "Así funciona" en 3 pasos y botones "Chatear aquí" / "Por WhatsApp".
+- **Código de acceso** (`WEB_ACCESS_CODE`) antes de chatear.
+- **Paso inicial:** tipo de personal (Operativo, Impulso y mercado, Administrativo) y sede (Productora, Comercial, Rionegro, Fuera de sede).
+- **Accesos rápidos:** Nómina, Créditos, Auxilios, Mi BP, Hablar con alguien. "Mi BP" depende de la sede: Productora/Rionegro → Nathalia León; Comercial/fuera de sede → Laura Jaramillo.
+- Indicador "escribiendo…", **etiqueta de categoría** y panel plegable **"Fuente oficial"** en cada respuesta (con datos del JSON de clasificación).
+- **Micrófono** y **leer en voz alta** con Web Speech API (`es-CO`). Solo funcionan en Chrome/Edge y en HTTPS o localhost, así que si no hay soporte se ocultan los botones.
+- **Alto contraste**, **"Salir y borrar mis datos"** y uso completo **con teclado** (foco visible, ARIA, orden lógico).
+- Markdown de las respuestas sanitizado antes de mostrarlo. Librerías JS copiadas en el proyecto (sin CDN), para que funcione on-premise.
+- **No usar el logo de Prebel.** Avatar **original** de Preb-IA (SVG propio).
+
+### Identidad visual (de prebel.com)
+
+- Tipografía **Roboto** (archivos locales, sin depender de Google Fonts).
+- Colores: principal `#40637D`, encabezado `#072B3A`, texto `#55606B`, fondo `#E3DED8`, enlaces `#4D85AF`, acento coral `#F0907E` (**solo detalles, nunca texto**), apoyo `#73C1D7`, `#5FA390`, `#4E7470`.
+- **Contraste WCAG AA verificado** (mínimo 4.5:1 en texto normal y 3:1 en texto grande o elementos de interfaz):
+
+| Combinación | Ratio | Uso permitido |
+|---|---|---|
+| Texto `#55606B` sobre fondo `#E3DED8` / blanco | 4.80 / 6.42 | Texto normal ✅ |
+| Encabezado `#072B3A` sobre fondo / blanco | 11.09 / 14.83 | Texto normal ✅ |
+| Principal `#40637D` sobre fondo / blanco | 4.76 / 6.37 | Texto normal ✅ |
+| Blanco sobre principal `#40637D` / encabezado `#072B3A` | 6.37 / 14.83 | Botones y barras ✅ |
+| Blanco sobre apoyo `#4E7470` | 5.18 | Texto normal ✅ |
+| Encabezado `#072B3A` sobre apoyo `#73C1D7` / coral `#F0907E` | 7.30 / 6.35 | Etiquetas ✅ |
+| **Enlaces `#4D85AF`** sobre blanco / fondo | 3.97 / **2.97** | ⚠️ Solo texto grande o íconos sobre blanco. **Para enlaces dentro del texto usar `#40637D` subrayado.** |
+| Coral `#F0907E` sobre blanco / fondo | 2.33 / 1.75 | ❌ Nunca como texto (solo detalles decorativos) |
+| Blanco sobre `#5FA390` | 2.95 | ❌ No usar texto blanco sobre este verde |
+
+## Modelo de lenguaje (LLM)
+
+- Por ahora, un **modelo gratuito de OpenRouter**. El `.env.example` trae comentado un **modelo de pago de respaldo** para el día de la demo.
+- Cambiar de proveedor o de modelo = editar `LLM_BASE_URL`, `LLM_API_KEY` y `LLM_MODEL` en el `.env`.
+- Riesgos: los modelos gratuitos tienen límites de uso, a veces fallan y su calidad varía. El banco de pruebas (`tests/`) decide si un modelo sirve.
+
+## Stack técnico
+
+- **Python 3.11+** (en el PC del usuario: 3.13), **FastAPI**
+- **SQLite**: historial de conversación. **SQL Server**: **solo** métricas.
+- **Docker** (despliegue on-premise) y **ngrok** (demo local)
+
+## Estructura de carpetas (objetivo)
+
+```
+app/main.py, app/config.py
+app/brain/      assistant, knowledge, llm_client, router, formatter, messages
+app/storage/    history.py (SQLite), metrics.py (SQL Server + respaldo)
+app/channels/   whatsapp.py, web.py
+app/static/     portada y chat Preb-IA (html, css, js, avatar, fuentes)
+prompts/        instrucciones_bot.md, formato_salida.md
+scripts/        create_metrics_table.sql (tabla + vistas), resend_metrics.py
+tests/          preguntas_prueba.md + script del banco de pruebas
+docs/           brechas_documentacion.md
+data/           (no se sube) history.db, metrics_fallback.jsonl
+```
+
+## Orden de construcción (cada paso se prueba antes de seguir)
+
+| Paso | Qué | Estado |
+|---|---|---|
+| 0 | Entorno: venv, git, `.gitignore`, `.env.example` | ✅ Hecho |
+| 1 | Esqueleto FastAPI con `/health` | Pendiente |
+| 2 | Conexión al modelo (`llm_client.py`) | Pendiente |
+| 3 | Cerebro mínimo + JSON de clasificación (`formato_salida.md`) | Pendiente |
+| 4 | Banco de preguntas de prueba | Pendiente |
+| 5 | Memoria SQLite + tipo de personal + sede + recurrencia | Pendiente |
+| 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | Pendiente |
+| 7 | Formato por canal + aviso final | Pendiente |
+| 8 | Métricas SQL Server + respaldo + vistas | Pendiente |
+| 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | Pendiente |
+| 10 | WhatsApp (número de prueba de Meta + ngrok) | Pendiente |
+| 11 | Docker | Pendiente |
+| 12 | Ensayo de la demo + README | Pendiente |
+
+## Convenciones de código
+
+- **Código en inglés:** nombres de variables, funciones, clases, archivos y módulos.
+- **Comentarios y textos para el usuario en español.**
+- **Nunca poner claves ni secretos en el código.** Todo va en `.env` (en `.gitignore`). Mantener `.env.example` actualizado como plantilla, sin datos reales.
+- Entorno virtual en `.venv/`. Las dependencias van en `requirements.txt`.
+
+## Cómo trabajar con el usuario
+
+El usuario es **principiante en desarrollo de aplicaciones**. Por eso:
+
+1. **Explica cada paso en lenguaje simple.** Si usas un término técnico (webhook, endpoint, contenedor, variable de entorno…), explícalo brevemente la primera vez.
+2. **Di siempre cómo probar lo que hiciste:** comandos exactos para **PowerShell**, qué resultado debería ver y qué hacer si algo falla.
+3. Avanza en pasos pequeños y verificables. Al terminar un paso, actualiza su estado en la tabla de arriba.

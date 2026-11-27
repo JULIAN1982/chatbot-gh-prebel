@@ -1,0 +1,30 @@
+# --- Secretos: NUNCA subir al repositorio ---
+.env
+.env.*
+!.env.example
+
+# --- Datos generados por el bot (historial, respaldo de métricas) ---
+data/
+
+# --- Entorno virtual de Python ---
+.venv/
+venv/
+
+# --- Archivos temporales de Python ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# --- Bases de datos locales ---
+*.db
+*.sqlite
+*.sqlite3
+
+# --- Editor y sistema operativo ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# --- Configuración local de Claude Code ---
+.claude/settings.local.json
