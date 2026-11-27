@@ -1,0 +1,7 @@
+# Librerías del proyecto. Se instalan con:
+#   pip install -r requirements.txt
+
+# Servidor web (API, webhook de WhatsApp y chat web)
+fastapi==0.165.0
+# Programa que pone en marcha la app FastAPI
+uvicorn[standard]==0.54.0

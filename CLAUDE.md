@@ -175,7 +175,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | Paso | Qué | Estado |
 |---|---|---|
 | 0 | Entorno: venv, git, `.gitignore`, `.env.example` | ✅ Hecho |
-| 1 | Esqueleto FastAPI con `/health` | Pendiente |
+| 1 | Esqueleto FastAPI con `/health` | ✅ Hecho |
 | 2 | Conexión al modelo (`llm_client.py`) | Pendiente |
 | 3 | Cerebro mínimo + JSON de clasificación (`formato_salida.md`) | Pendiente |
 | 4 | Banco de preguntas de prueba | Pendiente |
