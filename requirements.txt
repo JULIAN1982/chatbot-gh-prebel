@@ -11,5 +11,8 @@ openai==3.60.0
 # Lee la configuración del archivo .env
 pydantic-settings==2.16.3
 
+# Conexión a SQL Server (métricas). Necesita un driver ODBC de Microsoft.
+pyodbc==5.5.0
+
 # Pruebas automáticas (python -m pytest)
 pytest==9.2.0

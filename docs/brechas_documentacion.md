@@ -73,5 +73,7 @@ En `Vinculación_y_nomina_20260310.md`, sección "2. Requisitos retiro de cesant
 | # | Propuesta | Por qué |
 |---|---|---|
 | A | **Usuario recurrente** (`es_recurrente`) = la persona tuvo su primer contacto con el chatbot **en un día anterior** (hora de Colombia). Varias preguntas el mismo día cuentan como una sola visita. | Si contara cualquier interacción previa, la segunda pregunta de una misma conversación ya saldría como "recurrente" y el indicador no mostraría quién vuelve. |
+| B | **Autoservicio** (indicador "% autoservicio vs. escalamiento") = consultas respondidas con los documentos **más** las redirigidas a la intranet (datos personales como salario o desprendibles). Los saludos y el menú no cuentan como consultas. | En ambos casos el empleado resolvió sin que una persona de Gestión Humana interviniera. |
+| C | **Brechas** (indicador "top brechas") = solo los vacíos, ambigüedades o contradicciones que reporta el modelo al responder. No cuentan las fallas técnicas ni los motivos fijos del chatbot ("pidió hablar con una persona", "dato personal"). | Así el indicador muestra lo que falta o sobra en los documentos, no el uso normal del chatbot. |
 
 Mientras Gestión Humana responde, **los documentos originales no se modifican**. El chatbot seguirá usando el texto tal como está.

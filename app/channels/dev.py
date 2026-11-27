@@ -13,6 +13,7 @@ from app.brain.assistant import Assistant
 from app.brain.schemas import Channel, Classification, Site, StaffType
 from app.config import get_settings
 from app.storage.history import HistoryStore
+from app.storage.metrics import MetricsRecorder
 from app.storage.user_id import hash_user_id
 
 router = APIRouter(prefix="/dev", tags=["Pruebas (solo desarrollo)"])
@@ -27,6 +28,7 @@ def get_assistant() -> Assistant:
         history=history,
         user_id_salt=settings.user_id_salt.get_secret_value(),
         intranet_url=settings.intranet_url,
+        metrics=MetricsRecorder.from_settings(settings),
     )
 
 
@@ -72,6 +74,8 @@ class AskResponse(BaseModel):
     handled_by: str = Field(description="Quién respondió: router (sin modelo) o model.")
     show_ai_notice: bool = Field(description="Si la respuesta lleva el aviso de IA.")
     quick_actions: list[str] = Field(description="Botones de acceso rápido (solo web).")
+    total_ms: int | None = Field(description="tiempo_respuesta_ms: tiempo total de la interacción.")
+    metrics_destination: str | None = Field(description="Dónde quedó la métrica: sql_server o archivo.")
 
 
 @router.post("/ask", response_model=AskResponse)
@@ -104,6 +108,8 @@ def ask(body: AskRequest, assistant: Assistant = Depends(get_assistant)) -> AskR
         handled_by=reply.handled_by,
         show_ai_notice=reply.show_ai_notice,
         quick_actions=reply.quick_actions,
+        total_ms=reply.total_ms,
+        metrics_destination=reply.metrics_destination,
     )
 
 

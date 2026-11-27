@@ -119,6 +119,13 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
 - **Quién clasifica:** el modelo devuelve la clasificación (categoría, tema, ruta, motivo) **en la misma llamada**, como un bloque JSON aparte de la respuesta. El código separa ese bloque antes de mostrar la respuesta. Si el JSON no es válido, se usan valores por defecto y se anota en `error`. En los casos que resuelve el enrutador, la clasificación la pone el código. `no_disponible` se detecta también comparando con el mensaje exacto de no disponibilidad.
 - **Vistas SQL de indicadores:** consultas por día y categoría, % autoservicio vs. escalamiento, top temas, top brechas y usuarios recurrentes.
 - Datos de conexión en el `.env`. Desde Docker se usa `host.docker.internal` con usuario y contraseña de SQL Server.
+- **Implementación (paso 8):** base `ChatbotGH`, tabla `dbo.metricas_interacciones` y 6 vistas en `scripts/create_metrics_table.sql`. Las vistas son `vw_consultas_por_dia_categoria`, `vw_autoservicio_vs_escalamiento`, `vw_top_temas`, `vw_top_brechas`, `vw_usuarios_recurrentes` y `vw_uso_modelo_por_dia`.
+  - PC del usuario: SQL Server 2022, instancia predeterminada `localhost`, **ODBC Driver 17**, autenticación de Windows (`METRICS_DB_USER` vacío). Docker (paso 11) necesitará un usuario SQL y la autenticación mixta.
+  - Columnas extra: `atendido_por` (router/model), `tokens_entrada`, `tokens_salida`, `tokens_cache` y `costo_usd`.
+  - "Consultas" en las vistas = todo menos `ruta_tomada='menu'`. Autoservicio = `autoservicio_kb` + `redirigido_intranet`. Aprobado por el usuario como **propuesta B** para validar con Gestión Humana (`docs/brechas_documentacion.md`).
+  - `vw_top_brechas` solo cuenta filas del modelo sin `error`, porque los motivos fijos del enrutador no son brechas. Aprobado como **propuesta C** para validar con Gestión Humana.
+  - Si SQL Server falla, la fila va al JSONL y no se reintenta durante 60 s, para no demorar a cada empleado. La conexión espera como máximo 3 s.
+  - La métrica la registra `assistant.py` al final de cada interacción.
 
 ### Chat web Preb-IA (`app/static/`)
 
@@ -219,7 +226,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 5 | Memoria SQLite + tipo de personal + sede + recurrencia | ✅ Hecho (49 pruebas OK y prueba en vivo del usuario OK) |
 | 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | ✅ Hecho (prueba en vivo OK, textos aprobados, practicante agregado) |
 | 7 | Formato por canal + aviso final | ✅ Hecho (prueba en vivo OK; aviso solo en respuestas del modelo) |
-| 8 | Métricas SQL Server + respaldo + vistas | Pendiente |
+| 8 | Métricas SQL Server + respaldo + vistas | ✅ Hecho (prueba en vivo OK: filas en SQL Server, respaldo y reenvío) |
 | 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | Pendiente |
 | 10 | WhatsApp (número de prueba de Meta + ngrok) | Pendiente |
 | 11 | Docker | Pendiente |

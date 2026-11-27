@@ -7,13 +7,14 @@ Flujo actual (paso 7):
     historial + pregunta + contexto → modelo → separar respuesta y
     clasificación → guardar en el historial → formato por canal + aviso de IA
 
-En el paso 8 se agregan las métricas.
+→ métricas (SQL Server o archivo de respaldo).
 """
 
 import json
 import logging
 import re
 import time
+from datetime import datetime
 from dataclasses import dataclass, field
 
 from pydantic import ValidationError
@@ -32,7 +33,8 @@ from app.brain.router import (
     route,
 )
 from app.brain.schemas import Category, Channel, Classification, Route, Site, StaffType
-from app.storage.history import HistoryStore, UserProfile
+from app.storage.history import HistoryStore, UserProfile, now_colombia
+from app.storage.metrics import MetricRow, MetricsRecorder
 from app.storage.user_id import hash_user_id
 
 logger = logging.getLogger(__name__)
@@ -79,6 +81,8 @@ class AssistantReply:
     quick_actions: list[str] = field(default_factory=list)  # Botones (solo web).
     handled_by: str = "model"  # "router" o "model"
     notice: str | None = None  # Aviso de IA (lo pone el formateador).
+    total_ms: int | None = None  # Tiempo total de la interacción → tiempo_respuesta_ms
+    metrics_destination: str | None = None  # "sql_server", "archivo" o None (sin métricas)
 
     @property
     def full_text(self) -> str:
@@ -201,6 +205,33 @@ def _technical_failure(
     )
 
 
+def build_metric_row(reply: AssistantReply, channel: Channel, timestamp: datetime) -> MetricRow:
+    """Fila de métricas de una interacción (campos definidos por Gestión Humana)."""
+    c = reply.classification
+    return MetricRow(
+        timestamp=timestamp,
+        telefono_id=reply.user_key,
+        es_recurrente=reply.is_returning,
+        categoria_consulta=c.categoria_consulta.value,
+        tema_especifico=c.tema_especifico[:120],
+        ruta_tomada=c.ruta_tomada.value,
+        requirio_escalamiento=c.requirio_escalamiento,
+        motivo_o_brecha=c.motivo_o_brecha,
+        canal=channel.value,
+        tipo_personal=reply.staff_type.value if reply.staff_type else None,
+        sede=reply.site.value if reply.site else None,
+        pregunta_enmascarada=reply.masked_question[:4000],
+        tiempo_respuesta_ms=reply.total_ms,
+        modelo=reply.model,
+        error="; ".join(reply.errors)[:2000] or None,
+        atendido_por=reply.handled_by,
+        tokens_entrada=reply.prompt_tokens,
+        tokens_salida=reply.completion_tokens,
+        tokens_cache=reply.cached_tokens,
+        costo_usd=reply.cost_usd,
+    )
+
+
 class Assistant:
     """Cerebro compartido por WhatsApp y el chat web."""
 
@@ -210,12 +241,14 @@ class Assistant:
         history: HistoryStore | None = None,
         user_id_salt: str = "",
         intranet_url: str = "",
+        metrics: MetricsRecorder | None = None,
     ) -> None:
         self._llm = llm or LLMClient()
         self._system_prompt = build_system_prompt()
         self._history = history  # Sin historial, cada pregunta es independiente.
         self._salt = user_id_salt
         self._intranet_url = intranet_url
+        self._metrics = metrics  # Sin registrador, no se guardan métricas.
 
     def answer(
         self,
@@ -233,6 +266,7 @@ class Assistant:
         Si staff_type o site no vienen, se usan los guardados.
         """
         started = time.monotonic()
+        timestamp = now_colombia()
         # Cédulas y teléfonos se ocultan antes de todo: ni el modelo, ni el
         # historial, ni las métricas ven el número real.
         masked = mask_personal_data(question.strip())
@@ -301,6 +335,9 @@ class Assistant:
         reply.staff_type = staff_type
         reply.site = site
         reply.history_messages = len(past)
+        reply.total_ms = int((time.monotonic() - started) * 1000)
+        if self._metrics is not None:
+            reply.metrics_destination = self._metrics.record(build_metric_row(reply, channel, timestamp))
         return reply
 
     def _answer_pending(self, user_key: str, action: str, text: str) -> StaffType | Site | None:

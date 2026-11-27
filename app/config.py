@@ -51,6 +51,19 @@ class Settings(BaseSettings):
     # Texto secreto para convertir teléfonos e IDs de sesión en huellas anónimas.
     user_id_salt: SecretStr = SecretStr("")
 
+    # --- Métricas (SQL Server + archivo de respaldo) ---
+    metrics_db_server: str = ""  # Vacío = solo archivo de respaldo.
+    metrics_db_name: str = "ChatbotGH"
+    metrics_db_user: str = ""  # Vacío = autenticación de Windows.
+    metrics_db_password: SecretStr = SecretStr("")
+    metrics_db_driver: str = "ODBC Driver 17 for SQL Server"
+    metrics_fallback_path: Path = Path("data/metrics_fallback.jsonl")
+
+    @property
+    def metrics_fallback_file(self) -> Path:
+        path = self.metrics_fallback_path
+        return path if path.is_absolute() else PROJECT_ROOT / path
+
     # --- Enrutador ---
     # Intranet (Prebelnet) a la que se envía a quien pide datos personales.
     intranet_url: str = ""
