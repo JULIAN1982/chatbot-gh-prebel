@@ -25,6 +25,16 @@ TECHNICAL_ERROR_MESSAGE = (
     "para ver los contactos de Gestión Humana."
 )
 
+# APROBADO (texto exacto definido en CLAUDE.md). Lo agrega el formateador al
+# final de las respuestas REDACTADAS POR EL MODELO. Nunca en los textos fijos
+# (menú, derivación, Mi BP, vacaciones, datos sensibles, preguntas de perfil),
+# ni en el mensaje de no disponibilidad ni en el de error técnico.
+AI_NOTICE = (
+    "Este chatbot de Gestión Humana funciona con inteligencia artificial y puede cometer errores. "
+    "Te recomendamos validar la información o resolver cualquier duda con Stefanny Pulgarín, "
+    "Analista de Bienestar y RSE, o Michell Román, Asistente Gestión Humana."
+)
+
 # Frase del menú inicial que exige el prompt (instrucciones_bot.md).
 SCOPE_REMINDER = "Recuerda: este asistente responde únicamente con base en los documentos cargados."
 

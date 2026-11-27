@@ -1,13 +1,13 @@
 """Orquestador del cerebro: recibe una pregunta y devuelve la respuesta
 y su clasificación.
 
-Flujo actual (paso 6):
+Flujo actual (paso 7):
     enmascarar cédulas y teléfonos → perfil (SQLite) → ¿respuesta a una
     pregunta abierta? → enrutador (sin modelo) o, si no aplica:
     historial + pregunta + contexto → modelo → separar respuesta y
-    clasificación → guardar en el historial
+    clasificación → guardar en el historial → formato por canal + aviso de IA
 
-En pasos siguientes se agregan: formato por canal, aviso final y métricas.
+En el paso 8 se agregan las métricas.
 """
 
 import json
@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
+from app.brain.formatter import format_reply
 from app.brain.knowledge import build_system_prompt
 from app.brain.llm_client import LLMClient, LLMError, LLMResult
 from app.brain.messages import NOT_AVAILABLE_MESSAGE, TECHNICAL_ERROR_MESSAGE
@@ -74,9 +75,15 @@ class AssistantReply:
     site: Site | None = None
     history_messages: int = 0  # Mensajes anteriores enviados al modelo
     masked_question: str = ""  # → pregunta_enmascarada
-    show_ai_notice: bool = True  # El formateador (paso 7) agrega el aviso de IA.
+    show_ai_notice: bool = True  # Solo las respuestas redactadas por el modelo llevan aviso.
     quick_actions: list[str] = field(default_factory=list)  # Botones (solo web).
     handled_by: str = "model"  # "router" o "model"
+    notice: str | None = None  # Aviso de IA (lo pone el formateador).
+
+    @property
+    def full_text(self) -> str:
+        """Respuesta + aviso, como se envía por WhatsApp."""
+        return f"{self.text}\n\n{self.notice}" if self.notice else self.text
 
 
 def build_user_message(
@@ -262,7 +269,7 @@ class Assistant:
                 text=decision.text,
                 classification=decision.classification,
                 latency_ms=int((time.monotonic() - started) * 1000),
-                show_ai_notice=decision.show_ai_notice,
+                show_ai_notice=False,  # Textos fijos del enrutador: sin aviso de IA.
                 quick_actions=list(decision.quick_actions),
                 handled_by="router",
             )
@@ -278,6 +285,15 @@ class Assistant:
         # Solo se recuerdan las respuestas reales, no los mensajes de error.
         if ok and user_key and self._history is not None:
             self._history.add_exchange(user_key, text, reply.text)
+
+        # El aviso de IA solo va en respuestas redactadas por el modelo: no en los
+        # textos fijos del enrutador, ni en no disponibilidad, ni en el error técnico.
+        if reply.text in (NOT_AVAILABLE_MESSAGE, TECHNICAL_ERROR_MESSAGE):
+            reply.show_ai_notice = False
+        # Formato por canal + aviso final (el historial guarda el texto sin formato).
+        formatted = format_reply(reply.text, channel, reply.show_ai_notice)
+        reply.text = formatted.body
+        reply.notice = formatted.notice
 
         reply.masked_question = masked
         reply.user_key = user_key

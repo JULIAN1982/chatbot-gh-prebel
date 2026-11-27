@@ -51,7 +51,9 @@ class AskRequest(BaseModel):
 
 
 class AskResponse(BaseModel):
-    answer: str
+    answer: str = Field(description="Respuesta ya formateada para el canal (sin el aviso).")
+    notice: str | None = Field(description="Aviso de IA. Solo en respuestas redactadas por el modelo.")
+    full_text: str = Field(description="Lo que recibiría el empleado por WhatsApp: respuesta + aviso.")
     classification: Classification
     model: str | None
     latency_ms: int | None
@@ -68,7 +70,7 @@ class AskResponse(BaseModel):
     history_messages: int = Field(description="Mensajes anteriores que se enviaron al modelo.")
     masked_question: str = Field(description="pregunta_enmascarada: la pregunta con cédulas y teléfonos ocultos.")
     handled_by: str = Field(description="Quién respondió: router (sin modelo) o model.")
-    show_ai_notice: bool = Field(description="Si el formateador (paso 7) debe agregar el aviso de IA.")
+    show_ai_notice: bool = Field(description="Si la respuesta lleva el aviso de IA.")
     quick_actions: list[str] = Field(description="Botones de acceso rápido (solo web).")
 
 
@@ -82,6 +84,8 @@ def ask(body: AskRequest, assistant: Assistant = Depends(get_assistant)) -> AskR
     )
     return AskResponse(
         answer=reply.text,
+        notice=reply.notice,
+        full_text=reply.full_text,
         classification=reply.classification,
         model=reply.model,
         latency_ms=reply.latency_ms,

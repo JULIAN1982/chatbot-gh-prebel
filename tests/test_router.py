@@ -72,7 +72,6 @@ def test_greeting_and_menu(text):
     assert decision.text == msg.WHATSAPP_MENU
     assert decision.classification.categoria_consulta == Category.MENU_SALUDO
     assert decision.classification.ruta_tomada == Route.MENU
-    assert decision.show_ai_notice is False
 
 
 def test_web_menu_has_quick_actions():
@@ -133,7 +132,6 @@ def test_my_bp_uses_site_or_asks_for_it():
     assert "Nathalia León" in route("4", Channel.WHATSAPP, site=Site.PRODUCTORA).text
     ask = route("Mi BP", Channel.WHATSAPP)
     assert ask.text == msg.ASK_SITE and ask.pending == Pending.SITE
-    assert ask.show_ai_notice is False
 
 
 @pytest.mark.parametrize("text", ["¿cuánto gano?", "Cuánto me pagan", "¿Cuál es mi salario?",

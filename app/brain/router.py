@@ -32,7 +32,6 @@ class Pending(StrEnum):
 class RouterDecision:
     text: str
     classification: Classification
-    show_ai_notice: bool  # El menú y las preguntas de perfil no llevan aviso de IA.
     quick_actions: list[str] = field(default_factory=list)  # Botones (solo web).
     pending: Pending | None = None
 
@@ -180,7 +179,6 @@ def _menu_reply(text: str, topic: str, channel: Channel, pending: Pending | None
     return RouterDecision(
         text=text,
         classification=_classification(Category.MENU_SALUDO, Route.MENU, topic),
-        show_ai_notice=False,
         quick_actions=msg.QUICK_ACTIONS if channel == Channel.WEB and pending is None else [],
         pending=pending,
     )
@@ -198,7 +196,6 @@ def _handoff(staff_type: StaffType | None, site: Site | None) -> RouterDecision:
             Category.ESCALAMIENTO_GH, Route.ESCALADO_GH, "hablar con alguien",
             "el usuario pidió hablar con una persona de Gestión Humana",
         ),
-        show_ai_notice=True,
     )
 
 
@@ -211,7 +208,6 @@ def _bp(channel: Channel, site: Site | None) -> RouterDecision:
             Category.GLOSARIO_BP, Route.AUTOSERVICIO_KB, "mi business partner",
             source="Glosario_Business_Partner_20260922.md → Business Partner de Gestión Humana",
         ),
-        show_ai_notice=True,
     )
 
 
@@ -268,7 +264,6 @@ def route(
                 Category.VINCULACION_Y_NOMINA, Route.AUTOSERVICIO_KB, "saldo de vacaciones",
                 source="Vinculación_y_nomina_20260310.md → 7. Dias de vacaciones",
             ),
-            show_ai_notice=True,
         )
 
     # 5. Datos sensibles → intranet. "Actualizar mis datos" sí está en los documentos.
@@ -281,7 +276,6 @@ def route(
                         Category.INTRANET_DATOS_SENSIBLES, Route.REDIRIGIDO_INTRANET, topic,
                         "dato personal: se redirige a la intranet",
                     ),
-                    show_ai_notice=True,
                 )
 
     return None
