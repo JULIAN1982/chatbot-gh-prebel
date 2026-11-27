@@ -20,8 +20,24 @@
       <img src="img/avatar.svg" alt="" width="36" height="36">
       <span class="topbar__name">Preb-IA</span>
       <span class="topbar__tag">Gestión Humana</span>
+      <div class="topbar__tools">
+        <button type="button" class="topbar__btn" id="btn-contrast" aria-pressed="false">Alto contraste</button>
+        <button type="button" class="topbar__btn" id="btn-forget" hidden>Salir y borrar mis datos</button>
+      </div>
     </div>
   </header>
+
+  <!-- Confirmación de "Salir y borrar mis datos". <dialog> nativo: Esc cierra
+       y el foco no se escapa mientras está abierto. -->
+  <dialog id="dialog-forget" class="dialog" aria-labelledby="forget-title" aria-describedby="forget-text">
+    <h2 id="forget-title">¿Salir y borrar tus datos?</h2>
+    <p id="forget-text">Se borrará tu conversación. Solo se conservan estadísticas anónimas de uso.</p>
+    <p id="forget-error" class="form-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn btn--primary" id="btn-forget-confirm">Borrar y salir</button>
+      <button type="button" class="btn btn--secondary" id="btn-forget-cancel">Cancelar</button>
+    </div>
+  </dialog>
 
   <main id="main" tabindex="-1">
 
@@ -29,6 +45,7 @@
     <section id="screen-cover" class="screen" aria-labelledby="cover-title">
       <div class="card card--hero">
         <img class="hero__avatar" src="img/avatar.svg" alt="" width="112" height="112">
+        <p id="cover-status" class="notice-ok" role="status"></p>
         <h1 id="cover-title" tabindex="-1">Hola, soy Preb-IA</h1>
         <p class="lead">
           Tu asistente de Gestión Humana. Te ayudo con vinculación y nómina,
@@ -134,7 +151,16 @@
           <label for="chat-input" class="visually-hidden">Escribe tu pregunta</label>
           <textarea id="chat-input" class="input composer__input" rows="1" maxlength="2000"
                     placeholder="Escribe tu pregunta…" aria-describedby="chat-hint chat-error"></textarea>
-          <button type="submit" class="btn btn--primary composer__send" id="btn-send">Enviar</button>
+          <div class="composer__buttons">
+            <!-- Se oculta si el navegador no permite dictar (solo Chrome/Edge en HTTPS o localhost). -->
+            <button type="button" class="btn btn--secondary composer__mic" id="btn-mic" aria-pressed="false" hidden>
+              <svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24">
+                <path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1a7 7 0 0 0 6-6.9h-2z"/>
+              </svg>
+              <span class="composer__mic-label">Dictar</span>
+            </button>
+            <button type="submit" class="btn btn--primary composer__send" id="btn-send">Enviar</button>
+          </div>
           <p id="chat-hint" class="composer__hint">Enter para enviar · Shift + Enter para una nueva línea</p>
           <p id="chat-error" class="form-error composer__error" role="alert"></p>
         </form>

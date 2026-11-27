@@ -161,6 +161,13 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
     - Cada mensaje lleva "Tú:" o "Preb-IA:" oculto para el lector de pantalla.
     - "Fuente oficial" usa `<details>` nativo, que funciona con teclado.
     - Enter envía y Shift+Enter hace una nueva línea.
+- **Implementación 9c:**
+  - **Salir y borrar mis datos:** botón en la barra superior, visible solo con sesión. Abre un `<dialog>` nativo con el texto exacto aprobado y el foco empieza en "Cancelar". `POST /api/web/forget` borra el historial y el perfil de `web:<sesión>` y la página borra su `sessionStorage`. Las métricas se conservan.
+  - **Alto contraste:** botón con `aria-pressed`. Pone negro sobre blanco (21:1), bordes negros y foco con halo amarillo. Se recuerda en `localStorage`, porque es una preferencia de pantalla y no un dato personal.
+  - **Voz (Web Speech API, `es-CO`):**
+    - "Dictar" (`SpeechRecognition`) solo aparece si el navegador lo soporta y la página está en HTTPS o localhost. Llena la caja de texto pero no envía: la persona revisa antes.
+    - "Escuchar respuesta" (`speechSynthesis`) aparece en cada mensaje del bot solo si hay soporte, y prefiere una voz `es-CO` (si no hay, otra en español).
+  - **Teclado:** orden lógico (saltar al contenido → alto contraste → salir → cambiar → conversación → escuchar y enlaces → accesos rápidos → caja de texto → dictar → enviar) y foco visible también sobre la barra oscura.
 
 ### Identidad visual (de prebel.com)
 
@@ -251,7 +258,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | ✅ Hecho (prueba en vivo OK, textos aprobados, practicante agregado) |
 | 7 | Formato por canal + aviso final | ✅ Hecho (prueba en vivo OK; aviso solo en respuestas del modelo) |
 | 8 | Métricas SQL Server + respaldo + vistas | ✅ Hecho (prueba en vivo OK: filas en SQL Server, respaldo y reenvío) |
-| 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | 🟡 (a) ✅ hecho; (b) ✅ hecho (prueba en vivo OK, textos aprobados); (c) en curso |
+| 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | ✅ Hecho: (a), (b) y (c) probados en vivo y textos aprobados |
 | 10 | WhatsApp (número de prueba de Meta + ngrok) | Pendiente |
 | 11 | Docker | Pendiente |
 | 12 | Ensayo de la demo + README | Pendiente |

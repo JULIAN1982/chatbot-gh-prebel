@@ -198,3 +198,60 @@ def test_vendor_libraries_are_local_with_licenses():
     assert (vendor / "LICENSE-marked.txt").exists() and (vendor / "LICENSE-dompurify.txt").exists()
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert html.index("vendor/purify.min.js") < html.index("js/app.js")
+
+
+# --- Paso 9c: borrar datos, voz y alto contraste ------------------------------------
+
+from app.channels.deps import get_history  # noqa: E402
+
+
+@pytest.fixture
+def forget_client(chat_client, tmp_path):
+    store = HistoryStore(tmp_path / "h.db")
+    chat_client.app.dependency_overrides[get_history] = lambda: store
+    chat_client.store = store
+    return chat_client
+
+
+def test_forget_deletes_the_conversation_of_this_session_only(forget_client):
+    forget_client.post("/api/web/chat", json={"message": "¿Cesantías?"})
+    # Otra sesión distinta, con su propia conversación.
+    other = forget_client.post("/api/web/session", json={"access_code": "codigo-prueba"}).json()["session_token"]
+    forget_client.post("/api/web/chat", json={"message": "¿Qué tasa tiene el crédito de vivienda?"}, headers={"Authorization": f"Bearer {other}"})
+    assert len(forget_client.fake.last_messages) == 2  # La otra sesión no ve la primera conversación.
+
+    assert forget_client.post("/api/web/forget").json() == {"deleted": True}
+    assert forget_client.post("/api/web/forget").json() == {"deleted": False}  # Ya no queda nada.
+    # La conversación de la otra sesión sigue intacta.
+    forget_client.post("/api/web/chat", json={"message": "¿Y el plazo?"}, headers={"Authorization": f"Bearer {other}"})
+    assert len(forget_client.fake.last_messages) == 4
+
+
+def test_after_forget_the_bot_starts_from_zero(forget_client):
+    forget_client.post("/api/web/chat", json={"message": "¿Cesantías?"})
+    forget_client.post("/api/web/forget")
+    forget_client.post("/api/web/chat", json={"message": "¿Y cuánto tarda?"})
+    assert len(forget_client.fake.last_messages) == 2  # Sin historial anterior.
+
+
+def test_forget_requires_a_session(forget_client):
+    forget_client.headers["Authorization"] = ""
+    assert forget_client.post("/api/web/forget").status_code == 401
+
+
+def test_forget_confirmation_text_is_exact():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert "Se borrará tu conversación. Solo se conservan estadísticas anónimas de uso." in html
+    assert "<dialog" in html and "Salir y borrar mis datos" in html
+
+
+def test_voice_and_contrast_controls():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "js" / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "css" / "preb-ia.css").read_text(encoding="utf-8")
+    # El micrófono empieza oculto y solo aparece si el navegador lo permite.
+    assert re.search(r'id="btn-mic"[^>]*hidden', html)
+    assert 'recognition.lang = "es-CO"' in js and 'utterance.lang = "es-CO"' in js
+    assert "window.isSecureContext" in js
+    assert 'id="btn-contrast" aria-pressed="false"' in html
+    assert "html.hc" in css

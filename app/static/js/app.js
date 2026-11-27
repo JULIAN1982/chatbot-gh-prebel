@@ -1,4 +1,5 @@
-/* Preb-IA · chat web: portada, código de acceso, paso inicial y conversación.
+/* Preb-IA · chat web: portada, código de acceso, paso inicial, conversación,
+   voz, alto contraste y "Salir y borrar mis datos".
    Sin librerías externas. Todo el texto se inserta con textContent (nunca
    innerHTML), así nada de lo que llega del servidor se ejecuta como código. */
 (function () {
@@ -33,6 +34,9 @@
       $("screen-" + screen).hidden = screen !== name;
     });
     document.title = TITLES[name];
+    $("btn-forget").hidden = !get(STORE.token);
+    if (name !== "chat") { stopSpeaking(); }
+    if (name !== "cover") { $("cover-status").textContent = ""; }
     if (name === "profile") { fillProfileForm(); }
     if (name === "chat") { renderChatSummary(); startChat(); }
     if (moveFocus !== false) {
@@ -265,6 +269,10 @@
       body.appendChild(markdownToFragment(item.text));
       bubble.appendChild(body);
 
+      if (canSpeak) {
+        bubble.appendChild(listenButton(function () { return body.textContent; }));
+      }
+
       if (item.notice) {
         var notice = document.createElement("p");
         notice.className = "msg__notice";
@@ -408,6 +416,8 @@
     var input = $("chat-input");
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight, 144) + "px";
+    // La barra de desplazamiento solo aparece si el texto supera el alto máximo.
+    input.style.overflowY = input.scrollHeight > 144 ? "auto" : "hidden";
   }
 
   function setupComposer() {
@@ -426,6 +436,173 @@
     input.addEventListener("input", autoResize);
   }
 
+  // --- Alto contraste (paso 9c) -----------------------------------------------------
+  // Es una preferencia de pantalla, no un dato personal: se recuerda en este navegador.
+  var CONTRAST_KEY = "prebia.high_contrast";
+
+  function applyContrast(on) {
+    document.documentElement.classList.toggle("hc", on);
+    $("btn-contrast").setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
+  function setupContrast() {
+    var saved = false;
+    try { saved = localStorage.getItem(CONTRAST_KEY) === "1"; } catch (e) { /* sin acceso */ }
+    applyContrast(saved);
+    $("btn-contrast").addEventListener("click", function () {
+      var on = !document.documentElement.classList.contains("hc");
+      applyContrast(on);
+      try { localStorage.setItem(CONTRAST_KEY, on ? "1" : "0"); } catch (e) { /* sin acceso */ }
+    });
+  }
+
+  // --- Voz: dictar y escuchar (Web Speech API, es-CO) -------------------------------
+  // Solo funciona en Chrome/Edge y en HTTPS o localhost. Si no hay soporte,
+  // los botones no se muestran.
+  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var canDictate = Boolean(Recognition) && window.isSecureContext;
+  var canSpeak = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+  var recognition = null;
+  var speakingButton = null;
+
+  function setupDictation() {
+    if (!canDictate) { return; }
+    var button = $("btn-mic");
+    var input = $("chat-input");
+    button.hidden = false;
+    var baseText = "";
+
+    recognition = new Recognition();
+    recognition.lang = "es-CO";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    recognition.onresult = function (event) {
+      var heard = "";
+      for (var i = 0; i < event.results.length; i++) { heard += event.results[i][0].transcript; }
+      input.value = (baseText ? baseText + " " : "") + heard.trim();
+      autoResize();
+    };
+    recognition.onerror = function (event) {
+      var messages = {
+        "not-allowed": "Permite el uso del micrófono en tu navegador para dictar.",
+        "service-not-allowed": "Permite el uso del micrófono en tu navegador para dictar.",
+        "no-speech": "No escuché nada. Inténtalo de nuevo.",
+        "audio-capture": "No encontré un micrófono conectado."
+      };
+      setError("chat-error", messages[event.error] || "No pude usar el micrófono. Escribe tu pregunta.", null);
+    };
+    recognition.onend = function () {
+      button.setAttribute("aria-pressed", "false");
+      $("chat-status").textContent = "";
+      input.focus();
+    };
+
+    button.addEventListener("click", function () {
+      if (button.getAttribute("aria-pressed") === "true") {
+        recognition.stop();
+        return;
+      }
+      stopSpeaking();
+      setError("chat-error", "", null);
+      baseText = input.value.trim();
+      try {
+        recognition.start();
+        button.setAttribute("aria-pressed", "true");
+        $("chat-status").textContent = "Escuchando… habla ahora.";
+      } catch (e) { /* ya estaba escuchando */ }
+    });
+  }
+
+  function pickSpanishVoice() {
+    var voices = window.speechSynthesis.getVoices();
+    var exact = voices.filter(function (v) { return v.lang === "es-CO"; });
+    var spanish = voices.filter(function (v) { return /^es(-|_|$)/i.test(v.lang); });
+    return exact[0] || spanish[0] || null;
+  }
+
+  function stopSpeaking() {
+    if (!canSpeak) { return; }
+    window.speechSynthesis.cancel();
+    if (speakingButton) {
+      speakingButton.setAttribute("aria-pressed", "false");
+      speakingButton = null;
+    }
+  }
+
+  function listenButton(getText) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "msg__listen";
+    button.setAttribute("aria-pressed", "false");
+    button.textContent = "Escuchar respuesta";
+    button.addEventListener("click", function () {
+      var wasThis = speakingButton === button;
+      stopSpeaking();
+      if (wasThis) { return; }
+      var utterance = new SpeechSynthesisUtterance(getText());
+      utterance.lang = "es-CO";
+      var voice = pickSpanishVoice();
+      if (voice) { utterance.voice = voice; }
+      utterance.onend = utterance.onerror = function () {
+        if (speakingButton === button) { stopSpeaking(); }
+      };
+      speakingButton = button;
+      button.setAttribute("aria-pressed", "true");
+      window.speechSynthesis.speak(utterance);
+    });
+    return button;
+  }
+
+  // --- Salir y borrar mis datos -------------------------------------------------------
+  function clearLocalData() {
+    [STORE.token, STORE.staff, STORE.site, STORE.transcript].forEach(function (key) {
+      try { sessionStorage.removeItem(key); } catch (e) { /* sin acceso */ }
+    });
+    stopSpeaking();
+    if (recognition) { try { recognition.abort(); } catch (e) { /* no estaba activo */ } }
+    $("chat-log").textContent = "";
+    $("quick-actions").textContent = "";
+    $("chat-input").value = "";
+  }
+
+  function setupForget() {
+    var dialog = $("dialog-forget");
+    var confirmButton = $("btn-forget-confirm");
+
+    $("btn-forget").addEventListener("click", function () {
+      setError("forget-error", "", null);
+      dialog.showModal();
+      $("btn-forget-cancel").focus(); // Lo seguro primero: cancelar.
+    });
+    $("btn-forget-cancel").addEventListener("click", function () { dialog.close(); });
+
+    confirmButton.addEventListener("click", function () {
+      var token = get(STORE.token);
+      confirmButton.disabled = true;
+      var request = token
+        ? fetch("api/web/forget", { method: "POST", headers: { "Authorization": "Bearer " + token } })
+        : Promise.resolve({ ok: true, status: 200 });
+      request
+        .then(function (response) {
+          // 401: la sesión ya no es válida, no hay nada que borrar en el servidor.
+          if (!response.ok && response.status !== 401) { throw new Error("No se pudieron borrar tus datos. Inténtalo de nuevo."); }
+          clearLocalData();
+          dialog.close();
+          show("cover");
+          $("chat-status").textContent = "";
+          window.setTimeout(function () {
+            var note = $("cover-status");
+            note.textContent = "Tu conversación se borró.";
+          }, 50);
+        })
+        .catch(function (error) {
+          setError("forget-error", connectionMessage(error), null);
+        })
+        .then(function () { confirmButton.disabled = false; });
+    });
+  }
+
   // --- Inicio -------------------------------------------------------------------
   function init() {
     $("btn-start-web").addEventListener("click", startWebChat);
@@ -433,6 +610,9 @@
     $("form-profile").addEventListener("submit", submitProfile);
     setupComposer();
     setupSanitizer();
+    setupContrast();
+    setupDictation();
+    setupForget();
     Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (button) {
       button.addEventListener("click", function () { show(button.getAttribute("data-go")); });
     });
