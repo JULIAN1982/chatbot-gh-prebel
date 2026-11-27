@@ -64,6 +64,10 @@ class Settings(BaseSettings):
         path = self.metrics_fallback_path
         return path if path.is_absolute() else PROJECT_ROOT / path
 
+    # --- Chat web Preb-IA ---
+    web_access_code: SecretStr = SecretStr("")  # Código para entrar al chat web.
+    whatsapp_public_number: str = ""  # Botón "Por WhatsApp" de la portada.
+
     # --- Enrutador ---
     # Intranet (Prebelnet) a la que se envía a quien pide datos personales.
     intranet_url: str = ""

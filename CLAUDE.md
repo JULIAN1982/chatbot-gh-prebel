@@ -130,7 +130,8 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
 ### Chat web Preb-IA (`app/static/`)
 
 - **Portada:** "Hola, soy Preb-IA", "Así funciona" en 3 pasos y botones "Chatear aquí" / "Por WhatsApp".
-- **Código de acceso** (`WEB_ACCESS_CODE`) antes de chatear.
+- **Código de acceso** (`WEB_ACCESS_CODE`) antes de chatear. **Opcional** (decisión del usuario, 2026-11-27): si está vacío, "Chatear aquí" va directo al paso inicial y el paso 1 de "Así funciona" no menciona el código. Texto de la pantalla del código: "Escribe el código de acceso para esta demo."
+- **En producción**, el código de la demo no sería el control de acceso. Se reemplazaría por el inicio de sesión de la intranet de Prebel o se limitaría la página a la red de la empresa.
 - **Paso inicial:** tipo de personal (Operativo, Impulso y mercado, Administrativo, Practicante) y sede (Productora, Comercial, Rionegro, Fuera de sede).
 - **Accesos rápidos:** Nómina, Créditos, Auxilios, Mi BP, Hablar con alguien. "Mi BP" depende de la sede: Productora/Rionegro → Nathalia León; Comercial/fuera de sede → Laura Jaramillo.
 - Indicador "escribiendo…", **etiqueta de categoría** y panel plegable **"Fuente oficial"** en cada respuesta (con datos del JSON de clasificación).
@@ -138,6 +139,15 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
 - **Alto contraste**, **"Salir y borrar mis datos"** y uso completo **con teclado** (foco visible, ARIA, orden lógico).
 - Markdown de las respuestas sanitizado antes de mostrarlo. Librerías JS copiadas en el proyecto (sin CDN), para que funcione on-premise.
 - **No usar el logo de Prebel.** Avatar **original** de Preb-IA (SVG propio).
+- **Implementación 9a:**
+  - `app/channels/web.py`:
+    - `GET /api/web/config` entrega el enlace wa.me y las opciones.
+    - `POST /api/web/session` valida `WEB_ACCESS_CODE` y entrega una sesión **firmada** (`id.firma`, HMAC con `USER_ID_SALT`), que el servidor comprueba sin guardarla.
+    - Máximo 10 códigos errados por IP cada 15 minutos. Toma la IP de `X-Forwarded-For`, porque ngrok la pone ahí.
+  - Página en `app/static/` (`index.html`, `css/preb-ia.css`, `js/app.js`, `img/avatar.svg`, `fonts/` con Roboto 400/500/700 y su licencia OFL).
+  - El token, el tipo de personal y la sede se guardan en `sessionStorage` (se borran al cerrar la pestaña) y viajarán con cada mensaje.
+  - `main.py` sirve la página en `/` y pone una CSP (Content-Security-Policy) que solo permite archivos propios; `/docs` queda excluido de la CSP.
+  - El JS nunca usa `innerHTML` (en 9b, el Markdown se sanitizará).
 
 ### Identidad visual (de prebel.com)
 
@@ -227,7 +237,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 6 | Enrutador: menú, derivación, datos sensibles, enmascarado | ✅ Hecho (prueba en vivo OK, textos aprobados, practicante agregado) |
 | 7 | Formato por canal + aviso final | ✅ Hecho (prueba en vivo OK; aviso solo en respuestas del modelo) |
 | 8 | Métricas SQL Server + respaldo + vistas | ✅ Hecho (prueba en vivo OK: filas en SQL Server, respaldo y reenvío) |
-| 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | Pendiente |
+| 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | 🟡 (a) ✅ hecho (prueba en vivo OK, textos aprobados); (b) en curso; (c) pendiente |
 | 10 | WhatsApp (número de prueba de Meta + ngrok) | Pendiente |
 | 11 | Docker | Pendiente |
 | 12 | Ensayo de la demo + README | Pendiente |

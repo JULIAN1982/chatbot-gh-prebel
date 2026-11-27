@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="avatar-title">
+  <title id="avatar-title">Preb-IA</title>
+  <!-- Avatar original de Preb-IA: burbuja de conversación sonriente. No es el logo de Prebel. -->
+  <circle cx="48" cy="48" r="46" fill="#40637D"/>
+  <circle cx="48" cy="48" r="46" fill="none" stroke="#73C1D7" stroke-width="3"/>
+  <!-- Burbuja -->
+  <path d="M25 30c0-5.5 4.5-10 10-10h26c5.5 0 10 4.5 10 10v20c0 5.5-4.5 10-10 10H45l-11 9v-9h1c-5.5 0-10-4.5-10-10z"
+        fill="#FFFFFF"/>
+  <!-- Ojos -->
+  <circle cx="39" cy="38" r="3.6" fill="#072B3A"/>
+  <circle cx="57" cy="38" r="3.6" fill="#072B3A"/>
+  <!-- Sonrisa -->
+  <path d="M39 46.5c2.4 3.2 5.5 4.8 9 4.8s6.6-1.6 9-4.8" fill="none" stroke="#072B3A" stroke-width="3.4" stroke-linecap="round"/>
+  <!-- Destello (acento coral, decorativo) -->
+  <path d="M72 16l2.2 5.3 5.3 2.2-5.3 2.2L72 31l-2.2-5.3-5.3-2.2 5.3-2.2z" fill="#F0907E"/>
+</svg>

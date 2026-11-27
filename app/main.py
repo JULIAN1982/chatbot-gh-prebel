@@ -4,15 +4,21 @@ Aquí se crea la aplicación FastAPI y se conectan las rutas de los canales.
 
 Para arrancarla (con el entorno virtual activado):
     uvicorn app.main:app --reload
+
+Luego abre http://localhost:8000 (chat web) o http://localhost:8000/docs (pruebas).
 """
 
 import logging
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
 
+from app.channels import web
 from app.config import get_settings
 
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.4.0"
+STATIC_DIR = Path(__file__).parent / "static"
 
 settings = get_settings()
 logging.basicConfig(
@@ -25,6 +31,26 @@ app = FastAPI(
     description="Chatbot de Gestión Humana de Prebel S.A.S. BIC (prototipo).",
     version=APP_VERSION,
 )
+
+# Política de seguridad del chat web: solo carga archivos propios (sin CDN ni
+# scripts externos). /docs usa archivos de internet, por eso se excluye.
+_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    if not request.url.path.startswith(("/docs", "/redoc", "/openapi.json")):
+        response.headers["Content-Security-Policy"] = _CSP
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+app.include_router(web.router)
 
 # Ruta de pruebas del cerebro: solo en tu computador, nunca en producción.
 if settings.app_env == "development":
@@ -41,3 +67,7 @@ def health() -> dict[str, str]:
     para que Docker sepa si el contenedor está sano).
     """
     return {"status": "ok", "version": APP_VERSION}
+
+
+# Chat web Preb-IA (portada, acceso y chat). Va al final para no tapar las rutas de arriba.
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

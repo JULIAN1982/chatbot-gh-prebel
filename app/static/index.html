@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Preb-IA · Asistente de Gestión Humana</title>
+  <link rel="icon" href="img/avatar.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/preb-ia.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+
+  <header class="topbar">
+    <div class="topbar__brand">
+      <img src="img/avatar.svg" alt="" width="36" height="36">
+      <span class="topbar__name">Preb-IA</span>
+      <span class="topbar__tag">Gestión Humana</span>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+
+    <!-- 1. Portada -->
+    <section id="screen-cover" class="screen" aria-labelledby="cover-title">
+      <div class="card card--hero">
+        <img class="hero__avatar" src="img/avatar.svg" alt="" width="112" height="112">
+        <h1 id="cover-title" tabindex="-1">Hola, soy Preb-IA</h1>
+        <p class="lead">
+          Tu asistente de Gestión Humana. Te ayudo con vinculación y nómina,
+          créditos, auxilios y beneficios, y te digo con quién hablar.
+        </p>
+
+        <h2 class="section-title">Así funciona</h2>
+        <ol class="steps">
+          <li class="steps__item">
+            <span class="steps__number" aria-hidden="true">1</span>
+            <span id="step-enter"><strong>Entra</strong> con el código de acceso que te dio Gestión Humana.</span>
+          </li>
+          <li class="steps__item">
+            <span class="steps__number" aria-hidden="true">2</span>
+            <span><strong>Cuéntame</strong> tu tipo de personal y tu sede, para darte la información que te corresponde.</span>
+          </li>
+          <li class="steps__item">
+            <span class="steps__number" aria-hidden="true">3</span>
+            <span><strong>Pregunta</strong> con tus palabras o usa los accesos rápidos.</span>
+          </li>
+        </ol>
+
+        <div class="actions">
+          <button type="button" class="btn btn--primary" id="btn-start-web">Chatear aquí</button>
+          <a class="btn btn--secondary" id="btn-whatsapp" href="#" target="_blank" rel="noopener noreferrer" hidden>
+            Por WhatsApp<span class="visually-hidden"> (se abre en una pestaña nueva)</span>
+          </a>
+        </div>
+        <p class="fine-print">
+          Respondo únicamente con base en los documentos oficiales de Gestión Humana de Prebel.
+        </p>
+      </div>
+    </section>
+
+    <!-- 2. Código de acceso -->
+    <section id="screen-access" class="screen" aria-labelledby="access-title" hidden>
+      <div class="card">
+        <h1 id="access-title" tabindex="-1">Código de acceso</h1>
+        <p>Escribe el código de acceso para esta demo.</p>
+        <form id="form-access" novalidate>
+          <label for="access-code" class="field-label">Código</label>
+          <input id="access-code" name="access_code" type="password" class="input"
+                 autocomplete="off" autocapitalize="off" spellcheck="false" required
+                 aria-describedby="access-error">
+          <p id="access-error" class="form-error" role="alert" aria-live="assertive"></p>
+          <div class="actions">
+            <button type="submit" class="btn btn--primary" id="btn-access">Entrar</button>
+            <button type="button" class="btn btn--link" data-go="cover">Volver</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 3. Paso inicial: tipo de personal y sede -->
+    <section id="screen-profile" class="screen" aria-labelledby="profile-title" hidden>
+      <div class="card">
+        <h1 id="profile-title" tabindex="-1">Antes de empezar</h1>
+        <p>Así te doy la información y los contactos que te corresponden.</p>
+        <form id="form-profile" novalidate>
+          <fieldset class="choices" aria-describedby="staff-error">
+            <legend>¿A qué tipo de personal perteneces?</legend>
+            <div class="choices__grid" id="staff-options"></div>
+            <p id="staff-error" class="form-error" role="alert"></p>
+          </fieldset>
+          <fieldset class="choices" aria-describedby="site-error">
+            <legend>¿En qué sede trabajas?</legend>
+            <div class="choices__grid" id="site-options"></div>
+            <p id="site-error" class="form-error" role="alert"></p>
+          </fieldset>
+          <div class="actions">
+            <button type="submit" class="btn btn--primary">Empezar</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 4. Chat (se completa en el paso 9b) -->
+    <section id="screen-chat" class="screen" aria-labelledby="chat-title" hidden>
+      <div class="card">
+        <h1 id="chat-title" tabindex="-1">Chat</h1>
+        <p id="chat-summary"></p>
+        <p class="fine-print">El chat se habilita en el paso 9b.</p>
+        <div class="actions">
+          <button type="button" class="btn btn--link" data-go="profile">Cambiar tipo de personal o sede</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <noscript>
+    <p class="card">Para usar Preb-IA necesitas activar JavaScript en tu navegador.</p>
+  </noscript>
+</body>
+</html>
