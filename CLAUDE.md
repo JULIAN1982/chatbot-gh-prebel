@@ -250,6 +250,8 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
   - El JS ya no le pone enlace, aunque `/api/web/config` siga entregando `whatsapp_url`.
   - Con código de acceso vacío, el paso 1 dice "Entra con el botón «Chatear aquí»." (sin "o por WhatsApp").
 - **Código de acceso** (`WEB_ACCESS_CODE`) antes de chatear. **Opcional** (decisión del usuario, 2026-11-27): si está vacío, "Chatear aquí" va directo al paso inicial y el paso 1 de "Así funciona" no menciona el código. Texto de la pantalla del código: "Escribe el código de acceso para esta demo."
+- **Sin código para presentaciones (28/11/2026):** con `WEB_ACCESS_CODE` vacío, al arrancar se escribe en el log la advertencia "Chat web SIN código de acceso: úsalo solo para demostraciones." (`web.warn_if_no_access_code`).
+- **Límite de mensajes del chat** (contra abusos, con o sin código): `WEB_MAX_MESSAGES_PER_HOUR=30` por sesión y 4 veces eso por IP, para que abrir sesiones nuevas no sirva para saltárselo (0 = sin límite). Al superarlo responde 429 con `WEB_RATE_LIMITED` (BORRADOR: "Has enviado muchos mensajes seguidos. Espera unos minutos e inténtalo de nuevo.") y la página lo muestra. Se cuenta en memoria del proceso.
 - **En producción**, el código de la demo no sería el control de acceso. Se reemplazaría por el inicio de sesión de la intranet de Prebel o se limitaría la página a la red de la empresa.
 - **Paso inicial:** tipo de personal (Operativo, Impulso y mercado, Administrativo, Practicante) y sede (Productora, Comercial, Rionegro, Fuera de sede).
 - **Accesos rápidos:** Nómina, Créditos, Auxilios, Mi BP, Hablar con alguien. "Mi BP" depende de la sede: Productora/Rionegro → Nathalia León; Comercial/fuera de sede → Laura Jaramillo.

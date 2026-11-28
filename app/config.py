@@ -89,7 +89,9 @@ class Settings(BaseSettings):
     twilio_test_to: str = ""
 
     # --- Chat web Preb-IA ---
-    web_access_code: SecretStr = SecretStr("")  # Código para entrar al chat web.
+    web_access_code: SecretStr = SecretStr("")  # Código para entrar al chat web (vacío = sin código).
+    # Máximo de mensajes por sesión en una hora (y 4 veces eso por IP). 0 = sin límite.
+    web_max_messages_per_hour: int = 30
     whatsapp_public_number: str = ""  # Botón "Por WhatsApp" de la portada.
 
     # --- Enrutador ---

@@ -381,6 +381,7 @@
             expired.expired = true;
             throw expired;
           }
+          if (response.status === 429) { throw new Error(data.detail || "Espera unos minutos e inténtalo de nuevo."); }
           if (!response.ok) { throw new Error("No pude enviar tu mensaje. Inténtalo de nuevo."); }
           return data;
         });

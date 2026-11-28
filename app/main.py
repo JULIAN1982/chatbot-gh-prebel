@@ -27,6 +27,8 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
+web.warn_if_no_access_code(settings)  # "Chat web SIN código de acceso…" si WEB_ACCESS_CODE está vacío.
+
 app = FastAPI(
     title="Preb-IA",
     description="Chatbot de Gestión Humana de Prebel S.A.S. BIC (prototipo).",

@@ -12,6 +12,7 @@ que lo emitió él sin guardarlo en ninguna parte. Ese identificador es el
 
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 import threading
@@ -112,6 +113,58 @@ class _AttemptLimiter:
 limiter = _AttemptLimiter()
 
 
+# Límite de mensajes del chat (contra abusos, sobre todo sin código de acceso):
+# WEB_MAX_MESSAGES_PER_HOUR por sesión y el cuádruple por dirección IP (así
+# abrir sesiones nuevas no sirve para saltárselo).
+MESSAGE_WINDOW_SECONDS = 60 * 60
+IP_MULTIPLIER = 4
+
+
+class _MessageCounter:
+    """Cuenta mensajes por clave (sesión o IP) en la última hora."""
+
+    def __init__(self) -> None:
+        self._sent: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key: str, limit: int) -> bool:
+        """Anota un mensaje y dice si está dentro del límite."""
+        with self._lock:
+            now = time.monotonic()
+            recent = [t for t in self._sent.get(key, []) if now - t < MESSAGE_WINDOW_SECONDS]
+            if len(recent) >= limit:
+                self._sent[key] = recent
+                return False
+            recent.append(now)
+            self._sent[key] = recent
+            return True
+
+    def reset(self) -> None:
+        with self._lock:
+            self._sent.clear()
+
+
+message_counter = _MessageCounter()
+
+
+NO_ACCESS_CODE_WARNING = "Chat web SIN código de acceso: úsalo solo para demostraciones."
+
+
+def warn_if_no_access_code(settings: Settings) -> bool:
+    """Al arrancar: avisa en el log si el chat web quedó abierto sin código."""
+    if settings.web_access_code.get_secret_value():
+        return False
+    logging.getLogger("app").warning(NO_ACCESS_CODE_WARNING)
+    return True
+
+
+def client_ip(request: Request) -> str:
+    """Detrás de ngrok todas las visitas llegan desde 127.0.0.1; la IP real
+    viene en X-Forwarded-For."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return forwarded or (request.client.host if request.client else "desconocido")
+
+
 # --- Sesión firmada -------------------------------------------------------------
 
 def _signature(session_id: str, salt: str) -> str:
@@ -183,10 +236,7 @@ def create_session(
     if not expected:
         return SessionResponse(session_token=issue_session_token(salt))
 
-    # Detrás de ngrok todas las visitas llegan desde 127.0.0.1; la IP real
-    # viene en X-Forwarded-For.
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    client = forwarded or (request.client.host if request.client else "desconocido")
+    client = client_ip(request)
     if limiter.blocked(client):
         raise HTTPException(429, "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.")
 
@@ -234,11 +284,19 @@ class ChatResponse(BaseModel):
 @router.post("/chat", response_model=ChatResponse)
 def chat(
     body: ChatRequest,
+    request: Request,
     session_id: str = Depends(session_id_from_header),
     assistant: Assistant = Depends(get_assistant),
+    settings: Settings = Depends(get_settings),
 ) -> ChatResponse:
     """Responde un mensaje del chat web. La función es normal (no async):
     FastAPI la ejecuta en otro hilo, así una consulta lenta no frena a las demás."""
+    limit = settings.web_max_messages_per_hour
+    if limit > 0 and not (
+        message_counter.allow(f"sesion:{session_id}", limit)
+        and message_counter.allow(f"ip:{client_ip(request)}", limit * IP_MULTIPLIER)
+    ):
+        raise HTTPException(429, msg.WEB_RATE_LIMITED)
     reply = assistant.answer(
         body.message, Channel.WEB, body.staff_type, body.site, user_id=f"web:{session_id}"
     )

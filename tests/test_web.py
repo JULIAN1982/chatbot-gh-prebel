@@ -31,6 +31,7 @@ def client():
     app.include_router(web.router)
     app.dependency_overrides[get_settings] = lambda: make_settings()
     web.limiter.reset("testclient")
+    web.message_counter.reset()
     return TestClient(app)
 
 
@@ -331,3 +332,70 @@ def test_whatsapp_button_styles():
     assert "html.hc .btn--soon" in css  # Alto contraste.
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert 'class="btn btn--primary btn--main" id="btn-start-web"' in html  # Chat web: opción principal.
+
+
+# --- Código de acceso opcional y límite de mensajes -----------------------------------------
+
+def test_without_code_the_whole_flow_works_without_asking(chat_client):
+    chat_client.app.dependency_overrides[get_settings] = lambda: make_settings(web_access_code="")
+    assert chat_client.get("/api/web/config").json()["access_code_required"] is False
+    token = chat_client.post("/api/web/session", json={}).json()["session_token"]
+    response = chat_client.post("/api/web/chat", json={"message": "hola"},
+                                headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+
+
+def test_with_code_the_flow_still_asks_for_it(chat_client):
+    assert chat_client.get("/api/web/config").json()["access_code_required"] is True
+    assert chat_client.post("/api/web/session", json={"access_code": "otro"}).status_code == 401
+    assert chat_client.post("/api/web/session", json={"access_code": "codigo-prueba"}).status_code == 200
+
+
+def test_message_limit_per_session(chat_client):
+    from app.brain.messages import WEB_RATE_LIMITED
+
+    chat_client.app.dependency_overrides[get_settings] = lambda: make_settings(web_max_messages_per_hour=3)
+    for _ in range(3):
+        assert chat_client.post("/api/web/chat", json={"message": "hola"}).status_code == 200
+    blocked = chat_client.post("/api/web/chat", json={"message": "hola"})
+    assert blocked.status_code == 429 and blocked.json()["detail"] == WEB_RATE_LIMITED
+    # Otra sesión de la misma IP sí puede seguir (hasta el límite por IP).
+    other = chat_client.post("/api/web/session", json={"access_code": "codigo-prueba"}).json()["session_token"]
+    response = chat_client.post("/api/web/chat", json={"message": "hola"}, headers={"Authorization": f"Bearer {other}"})
+    assert response.status_code == 200
+
+
+def test_new_sessions_do_not_bypass_the_ip_limit(chat_client):
+    chat_client.app.dependency_overrides[get_settings] = lambda: make_settings(
+        web_max_messages_per_hour=1, web_access_code="")
+    statuses = []
+    for _ in range(web.IP_MULTIPLIER + 1):
+        token = chat_client.post("/api/web/session", json={}).json()["session_token"]
+        statuses.append(chat_client.post("/api/web/chat", json={"message": "hola"},
+                                         headers={"Authorization": f"Bearer {token}"}).status_code)
+    assert statuses == [200] * web.IP_MULTIPLIER + [429]
+
+
+def test_zero_disables_the_message_limit(chat_client):
+    chat_client.app.dependency_overrides[get_settings] = lambda: make_settings(web_max_messages_per_hour=0)
+    assert all(chat_client.post("/api/web/chat", json={"message": "hola"}).status_code == 200 for _ in range(5))
+
+
+def test_startup_warning_only_without_code(caplog):
+    import logging
+
+    with caplog.at_level(logging.WARNING):
+        assert web.warn_if_no_access_code(make_settings(web_access_code="")) is True
+        assert web.warn_if_no_access_code(make_settings()) is False
+    assert caplog.text.count("Chat web SIN código de acceso: úsalo solo para demostraciones.") == 1
+
+
+def test_env_example_explains_both_options():
+    env = (Path(__file__).parent.parent / ".env.example").read_text(encoding="utf-8")
+    assert "Con valor" in env and "Vacío (WEB_ACCESS_CODE=)" in env
+    assert re.search(r"(?m)^WEB_MAX_MESSAGES_PER_HOUR=30$", env)
+
+
+def test_page_shows_rate_limit_message():
+    js = (STATIC / "js" / "app.js").read_text(encoding="utf-8")
+    assert "response.status === 429" in js
