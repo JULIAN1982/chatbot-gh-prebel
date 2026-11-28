@@ -26,6 +26,7 @@ class Pending(StrEnum):
 
     STAFF_TYPE = "staff_type"
     SITE = "site"
+    DELETE_CONFIRM = "delete_confirm"  # WhatsApp: "borrar mis datos" espera SÍ o NO.
 
 
 @dataclass
@@ -121,6 +122,50 @@ def parse_site(text: str) -> Site | None:
             if candidate in answers:
                 return site
     return None
+
+
+# --- WhatsApp: "borrar mis datos" -------------------------------------------------
+
+_DELETE_COMMAND_RE = re.compile(
+    r"^(por favor |quiero |necesito )?(borrar|borra|borren|eliminar|elimina|eliminen|borrame|eliminame)"
+    r" (mis datos|todos mis datos|mi informacion|mi conversacion|mi historial)( por favor)?$"
+)
+_YES = {"si", "si borrar", "si borra", "si por favor", "confirmo", "si confirmo", "dale", "si quiero"}
+_NO = {"no", "no borrar", "cancelar", "cancela", "no gracias", "mejor no"}
+
+
+def is_delete_command(text: str) -> bool:
+    return bool(_DELETE_COMMAND_RE.match(normalize(text)))
+
+
+def parse_yes_no(text: str) -> bool | None:
+    """True = sí, False = no, None = no respondió ni sí ni no."""
+    norm = normalize(text)
+    if norm in _YES:
+        return True
+    if norm in _NO:
+        return False
+    return None
+
+
+def _delete_reply(text: str, topic: str, pending: Pending | None = None) -> RouterDecision:
+    return RouterDecision(
+        text=text,
+        classification=_classification(Category.MENU_SALUDO, Route.MENU, topic),
+        pending=pending,
+    )
+
+
+def delete_confirm() -> RouterDecision:
+    return _delete_reply(msg.WHATSAPP_DELETE_CONFIRM, "borrar mis datos: confirmación", Pending.DELETE_CONFIRM)
+
+
+def delete_done() -> RouterDecision:
+    return _delete_reply(msg.WHATSAPP_DELETE_DONE, "borrar mis datos: borrado")
+
+
+def delete_cancelled() -> RouterDecision:
+    return _delete_reply(msg.WHATSAPP_DELETE_CANCELLED, "borrar mis datos: cancelado")
 
 
 # --- Reglas --------------------------------------------------------------------

@@ -1,0 +1,104 @@
+# Guía: conectar Preb-IA a WhatsApp (número de prueba de Meta + ngrok)
+
+Esta guía conecta el chatbot que corre en tu computador con WhatsApp. Sirve para la demo y, con pocos cambios (ver el final), para la línea real de Prebel.
+
+**Cómo funciona:** cuando alguien escribe al número del bot, Meta envía un aviso (*webhook*) a una dirección de internet. **ngrok** crea esa dirección pública (`https://…ngrok-free.app`) y la conecta con tu computador (`localhost:8000`). El bot responde usando la API de WhatsApp.
+
+```
+Celular ──WhatsApp──► Meta ──aviso (webhook)──► ngrok ──► tu PC: /webhook/whatsapp
+   ▲                                                              │
+   └──────────── respuesta (API de WhatsApp) ◄────────────────────┘
+```
+
+---
+
+## 1. Crear la app en Meta for Developers (una sola vez)
+
+1. Entra a <https://developers.facebook.com> con tu cuenta de Facebook y acepta ser desarrollador si te lo pide.
+2. **Mis apps → Crear app**. Elige el caso de uso **"Conectarse con clientes a través de WhatsApp"** (o tipo **Empresa** si te lo pregunta) y ponle un nombre, por ejemplo *Preb-IA demo*.
+3. En el panel de la app, abre **WhatsApp → Configuración de la API** (*API Setup*). Meta crea un **número de prueba** gratuito.
+
+## 2. Copiar los datos al `.env`
+
+En **WhatsApp → Configuración de la API**:
+
+| Dato en Meta | Variable del `.env` |
+|---|---|
+| **Token de acceso temporal** (*Temporary access token*). Dura 24 horas. | `WHATSAPP_ACCESS_TOKEN` |
+| **Identificador del número de teléfono** (*Phone number ID*). No es el número, es un código largo. | `WHATSAPP_PHONE_NUMBER_ID` |
+| La versión que aparece en el ejemplo de `curl` (por ejemplo `v23.0`). | `WHATSAPP_API_VERSION` |
+
+En **Configuración de la app → Básica** (*App settings → Basic*):
+
+| Dato en Meta | Variable del `.env` |
+|---|---|
+| **Clave secreta de la app** (*App secret*, botón "Mostrar") | `WHATSAPP_APP_SECRET` |
+
+Además **inventa** una palabra secreta (sin espacios), por ejemplo `prebia-verifica-2026`, y ponla en `WHATSAPP_VERIFY_TOKEN`. La misma palabra la escribirás en Meta en el paso 5.
+
+> El token temporal vence cada 24 horas. Si el bot deja de responder y en la terminal ves `Meta respondió 401`, genera uno nuevo en *Configuración de la API* y cámbialo en el `.env` (y reinicia uvicorn).
+
+## 3. Registrar tu celular como destinatario de prueba
+
+El número de prueba **solo puede escribir a números registrados** (máximo 5).
+
+En **WhatsApp → Configuración de la API → Para** (*To*): **Administrar lista de números de teléfono** → agrega tu celular con +57 → escribe el código que te llega por WhatsApp.
+
+Para comprobarlo, usa el botón **Enviar mensaje** de esa página: te debe llegar un "Hello World" de Meta.
+
+## 4. Abrir el túnel con ngrok
+
+1. Crea una cuenta gratis en <https://ngrok.com> y descarga ngrok para Windows (o instálalo con `winget install ngrok.ngrok`).
+2. Copia tu *authtoken* desde el panel de ngrok (**Your Authtoken**) y ejecútalo una sola vez:
+   ```powershell
+   ngrok config add-authtoken PEGA-AQUI-TU-AUTHTOKEN
+   ```
+3. En el panel de ngrok, **Domains**: reclama tu **dominio fijo gratuito** (algo como `nombre-aleatorio.ngrok-free.app`). Con dominio fijo, la dirección no cambia y no hay que reconfigurar Meta cada vez.
+4. Con uvicorn corriendo en otra terminal (`uvicorn app.main:app --reload`), abre el túnel:
+   ```powershell
+   ngrok http 8000 --url=https://TU-DOMINIO.ngrok-free.app
+   ```
+   (En versiones antiguas de ngrok la opción se llama `--domain=TU-DOMINIO.ngrok-free.app`.)
+5. Comprueba en el navegador: `https://TU-DOMINIO.ngrok-free.app/health` debe mostrar `{"status":"ok",...}`. La primera vez ngrok muestra una página de aviso ("You are about to visit…"): pulsa **Visit Site**. Esa página no afecta a Meta.
+
+## 5. Configurar el webhook en Meta
+
+En **WhatsApp → Configuración** (*Configuration*) → **Webhook → Editar**:
+
+- **URL de devolución de llamada** (*Callback URL*): `https://TU-DOMINIO.ngrok-free.app/webhook/whatsapp`
+- **Token de verificación** (*Verify token*): la palabra que inventaste en `WHATSAPP_VERIFY_TOKEN`.
+- Pulsa **Verificar y guardar**. En la terminal de uvicorn debe aparecer `Webhook de WhatsApp verificado por Meta.`
+
+Luego, en **Campos del webhook** (*Webhook fields*), **suscríbete a `messages`**. Sin esto, Meta no envía los mensajes.
+
+## 6. Probar
+
+Escribe desde tu celular al número de prueba (el que aparece en *Configuración de la API → De*):
+
+1. `hola` → el bot pregunta tu tipo de personal (1 a 4).
+2. `3` → muestra el menú numerado.
+3. `asesor` → contactos de la nómina administrativa.
+4. `¿Cómo retiro mis cesantías para vivienda?` → respuesta con *negrita de un asterisco*, sin tablas, y el aviso de IA al final.
+5. Envía una nota de voz → "Por ahora solo puedo leer mensajes de texto…".
+
+En la terminal de uvicorn verás líneas como `Respondido a 5730…4567 (model, 6200 ms)`. El número nunca aparece completo en los registros.
+
+## Problemas frecuentes
+
+| Síntoma | Causa probable |
+|---|---|
+| "Verificar y guardar" falla | uvicorn o ngrok no están corriendo, la URL no termina en `/webhook/whatsapp`, o la palabra no coincide con `WHATSAPP_VERIFY_TOKEN`. |
+| Escribo y no pasa nada; en uvicorn no aparece nada | Falta suscribirse al campo `messages` (paso 5) o ngrok se cerró. |
+| En uvicorn: `FALLÓ: código 131031 · Business Account locked` | Meta bloqueó una entidad (número, cuenta de WhatsApp Business, portafolio comercial o app). Ejecuta `python -m scripts.whatsapp_health <WABA_ID>` para ver cuál y por qué, y sigue la solución que propone Meta. |
+| El botón "Probar" de Meta llega (200), pero los mensajes del celular no | La cuenta de WhatsApp Business (WABA) no está suscrita a la app. Ejecuta `python -m scripts.whatsapp_subscribe <WABA_ID>` (el WABA ID está en *Configuración de la API*). |
+| En uvicorn: `firma inválida` | `WHATSAPP_APP_SECRET` no es la clave secreta de **esta** app. |
+| En uvicorn: `Meta respondió 401` | Venció el token temporal (24 h): genera uno nuevo. |
+| En uvicorn: `Meta respondió 400 … recipient` | Tu celular no está en la lista de destinatarios de prueba (paso 3). |
+| `503 WhatsApp no está configurado` | Faltan `WHATSAPP_ACCESS_TOKEN` o `WHATSAPP_PHONE_NUMBER_ID` en el `.env`. |
+
+## Después: la línea real de Prebel (si se aprueba)
+
+- Agregar la línea de Prebel en **WhatsApp → Números de teléfono**. Necesita verificar el negocio en Meta Business y la línea no puede estar usándose en la app de WhatsApp normal.
+- Cambiar el token temporal por un **token permanente** de un *usuario del sistema* (Meta Business → Configuración del negocio → Usuarios del sistema).
+- En el servidor de Prebel no se usa ngrok: la URL del webhook será un dominio propio con HTTPS.
+- Poner el número público en `WHATSAPP_PUBLIC_NUMBER` para que aparezca el botón "Por WhatsApp" en la portada web.

@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     # --- Historial de conversación (SQLite) ---
     history_db_path: Path = Path("data/history.db")
     history_max_turns: int = 6  # Mensajes recordados por persona.
+    history_retention_days: int = 30  # Días sin escribir tras los cuales se borra el historial.
 
     # --- Privacidad ---
     # Texto secreto para convertir teléfonos e IDs de sesión en huellas anónimas.
@@ -63,6 +64,13 @@ class Settings(BaseSettings):
     def metrics_fallback_file(self) -> Path:
         path = self.metrics_fallback_path
         return path if path.is_absolute() else PROJECT_ROOT / path
+
+    # --- WhatsApp Cloud API (Meta) ---
+    whatsapp_access_token: SecretStr = SecretStr("")
+    whatsapp_phone_number_id: str = ""
+    whatsapp_verify_token: SecretStr = SecretStr("")  # Palabra que inventas para verificar el webhook.
+    whatsapp_app_secret: SecretStr = SecretStr("")  # Para comprobar la firma X-Hub-Signature-256.
+    whatsapp_api_version: str = "v23.0"
 
     # --- Chat web Preb-IA ---
     web_access_code: SecretStr = SecretStr("")  # Código para entrar al chat web.

@@ -58,6 +58,38 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
 - **WhatsApp Cloud API** (webhook) y **chat web "Preb-IA"**. Ambos llaman al **mismo cerebro**. Cada canal solo recibe el mensaje y da formato a la respuesta. No duplicar lógica entre canales.
 - Flujo del cerebro: **enrutador → historial (SQLite) → modelo → formateador por canal → aviso final → métricas**.
 - WhatsApp: verificar la firma `X-Hub-Signature-256`, responder 200 de inmediato, procesar en segundo plano, descartar mensajes duplicados por su ID y respetar el límite de 4096 caracteres.
+- **Implementación (paso 10):** `app/channels/whatsapp.py`.
+  - `GET /webhook/whatsapp`: verificación de Meta con `WHATSAPP_VERIFY_TOKEN`.
+  - `POST /webhook/whatsapp`:
+    - Comprueba la firma HMAC con `WHATSAPP_APP_SECRET` y responde 200; el mensaje se atiende con `BackgroundTasks`.
+    - Los duplicados se descartan con la tabla SQLite `processed_messages` (IDs de los últimos 3 días).
+  - Al recibir un mensaje: lo marca como leído con el indicador "escribiendo…" y lo pasa al cerebro con `user_id` = número.
+  - La respuesta (`full_text`, con aviso si aplica) se parte con `split_for_whatsapp`.
+  - Audios, imágenes y similares reciben `WHATSAPP_TEXT_ONLY`.
+  - Si algo falla, se envía `TECHNICAL_ERROR_MESSAGE`.
+  - Los logs muestran el número enmascarado (`5730…4567`).
+  - El envío usa `urllib` (sin librerías extra).
+  - Guía de configuración: `docs/guia_whatsapp.md`.
+  - **Diagnóstico:**
+    - El webhook registra los avisos de estado (sent, delivered, read, failed). Los fallidos muestran código, título, mensaje y detalle de Meta, con el número enmascarado.
+    - También revisa la respuesta de Meta al enviar: estado inicial, `errors` y `warnings`, y si el `wa_id` registrado difiere del número enviado.
+  - **Scripts de soporte** (usan el token del `.env` sin mostrarlo):
+    - `scripts/whatsapp_subscribe.py <WABA_ID> [--solo-revisar]`: suscribe la app a la cuenta de WhatsApp Business. Fue necesario: sin eso no llegaban los mensajes reales.
+    - `scripts/whatsapp_health.py <WABA_ID> [--numero ID]`: lee `health_status` del número y de la cuenta y dice en español qué está bloqueado y por qué.
+  - IDs de la demo: WABA `978582708266959`, Phone Number ID `1480367571818705` (no son secretos).
+  - **Publicar la app en Meta** exige una política de privacidad y un ícono:
+    - La política es `app/static/privacidad.html` y se sirve en `/privacidad`. Está en lenguaje simple y cita la Ley 1581 de 2012 y el Decreto 1377 de 2013. Explica los datos que se procesan, sus finalidades, el proveedor de IA (OpenRouter/Claude), Meta, la retención del historial y los derechos ante la SIC.
+    - Tiene marcadores `[NOMBRE DEL RESPONSABLE]`, `[CORREO DE CONTACTO]` y `[CIUDAD]` que el usuario debe reemplazar; nunca se inventan contactos.
+    - **Si cambia lo que se guarda o cuánto tiempo, la política debe actualizarse.** Una prueba compara el número de mensajes del historial.
+    - El ícono es `docs/preb-ia-icono-1024.png` (1024×1024), generado a partir de `avatar.svg`.
+  - **Privacidad (decisión del usuario, 2026-11-27):**
+    - **Borrado automático:** quien pasa `HISTORY_RETENTION_DAYS=30` días sin escribir pierde la conversación y el perfil (`HistoryStore.purge_inactive`, que se revisa al arrancar y como máximo una vez por hora). Al volver, empieza de cero y no cuenta como recurrente. Las métricas anónimas no se tocan.
+    - **Comando de WhatsApp "borrar mis datos"** (y variantes como "eliminar mis datos" o "borrar mi conversación"):
+      - Pide confirmación con el texto aprobado del botón web más "Responde *SÍ* para borrar o *NO* para cancelar" (`Pending.DELETE_CONFIRM`).
+      - SÍ → borra y responde `WHATSAPP_DELETE_DONE`. NO → `WHATSAPP_DELETE_CANCELLED`. Cualquier otro mensaje cancela y se responde normalmente.
+      - Se atiende antes de la pregunta del tipo de personal. Sin aviso de IA. Métrica `menu_saludo` / `menu` con el tema "borrar mis datos: …".
+    - La política (`/privacidad`, sección 6 `#borrado`) explica ambas cosas; hay pruebas que comparan los 30 días y los 6 mensajes con la configuración.
+    - `WHATSAPP_TEXT_ONLY` está APROBADO. `WHATSAPP_DELETE_CONFIRM`, `WHATSAPP_DELETE_DONE` y `WHATSAPP_DELETE_CANCELLED` están en BORRADOR.
 
 ### Piezas del cerebro (`app/brain/`)
 
@@ -88,7 +120,7 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
 
 ### Memoria (SQLite)
 
-- Historial de los últimos `HISTORY_MAX_TURNS` mensajes por usuario. En WhatsApp el usuario se identifica por su número, y en la web por un ID de sesión del navegador.
+- Historial de los últimos `HISTORY_MAX_TURNS` mensajes por usuario. Se borra solo tras `HISTORY_RETENTION_DAYS` (30) días sin uso. En WhatsApp el usuario se identifica por su número, y en la web por un ID de sesión del navegador.
 - También guarda el tipo de personal y la fecha del primer contacto (para calcular `es_recurrente`).
 - **`es_recurrente` = el primer contacto fue en un día anterior** (hora de Colombia, UTC-5). Varias preguntas el mismo día no cuentan como recurrencia. Aprobado por el usuario como **propuesta**; Gestión Humana debe validarla (anotada en `docs/brechas_documentacion.md`, propuesta A).
 - El usuario se guarda solo como **huella anónima** (HMAC-SHA256 con `USER_ID_SALT`), la misma que irá a `telefono_id`. Nunca se guarda el teléfono.
@@ -259,7 +291,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 7 | Formato por canal + aviso final | ✅ Hecho (prueba en vivo OK; aviso solo en respuestas del modelo) |
 | 8 | Métricas SQL Server + respaldo + vistas | ✅ Hecho (prueba en vivo OK: filas en SQL Server, respaldo y reenvío) |
 | 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | ✅ Hecho: (a), (b) y (c) probados en vivo y textos aprobados |
-| 10 | WhatsApp (número de prueba de Meta + ngrok) | Pendiente |
+| 10 | WhatsApp (número de prueba de Meta + ngrok) | 🟡 Código listo (235 pruebas OK). En vivo: webhook verificado, app publicada, los mensajes del celular llegan y el bot responde. **Entrega pendiente:** Meta acepta el envío pero falla con **131031 "Business Account locked"**, un bloqueo de Meta que el usuario está resolviendo aparte. Falta: entrega en el celular, pruebas de la guía y de "borrar mis datos", y aprobación de los 3 textos de borrado |
 | 11 | Docker | Pendiente |
 | 12 | Ensayo de la demo + README | Pendiente |
 

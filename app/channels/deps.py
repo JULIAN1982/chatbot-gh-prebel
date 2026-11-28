@@ -24,4 +24,6 @@ def get_assistant() -> Assistant:
 @lru_cache
 def get_history() -> HistoryStore:
     settings = get_settings()
-    return HistoryStore(settings.history_db_file, settings.history_max_turns)
+    return HistoryStore(
+        settings.history_db_file, settings.history_max_turns, settings.history_retention_days
+    )

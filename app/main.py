@@ -12,9 +12,10 @@ import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.channels import web
+from app.channels import web, whatsapp
 from app.config import get_settings
 
 APP_VERSION = "0.4.0"
@@ -51,6 +52,7 @@ async def security_headers(request: Request, call_next):
 
 
 app.include_router(web.router)
+app.include_router(whatsapp.router)
 
 # Ruta de pruebas del cerebro: solo en tu computador, nunca en producción.
 if settings.app_env == "development":
@@ -67,6 +69,12 @@ def health() -> dict[str, str]:
     para que Docker sepa si el contenedor está sano).
     """
     return {"status": "ok", "version": APP_VERSION}
+
+
+@app.get("/privacidad", include_in_schema=False)
+def privacy_policy() -> FileResponse:
+    """Política de privacidad (Meta la exige para publicar la app de WhatsApp)."""
+    return FileResponse(STATIC_DIR / "privacidad.html", media_type="text/html; charset=utf-8")
 
 
 # Chat web Preb-IA (portada, acceso y chat). Va al final para no tapar las rutas de arriba.

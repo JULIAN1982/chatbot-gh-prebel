@@ -35,6 +35,26 @@ AI_NOTICE = (
     "Analista de Bienestar y RSE, o Michell Román, Asistente Gestión Humana."
 )
 
+# APROBADO (2026-11-27). WhatsApp: cuando llega un audio, foto, documento, sticker, etc.
+WHATSAPP_TEXT_ONLY = (
+    "Por ahora solo puedo leer mensajes de texto. Escríbeme tu pregunta, por favor."
+)
+
+# --- WhatsApp: "borrar mis datos" ----------------------------------------------
+# La primera frase es la confirmación APROBADA del botón web
+# "Salir y borrar mis datos"; el resto es BORRADOR.
+DELETE_CONFIRMATION = "Se borrará tu conversación. Solo se conservan estadísticas anónimas de uso."
+
+# BORRADOR
+WHATSAPP_DELETE_CONFIRM = (
+    f"{DELETE_CONFIRMATION}\n\n"
+    "¿Quieres continuar? Responde *SÍ* para borrar o *NO* para cancelar."
+)
+# BORRADOR
+WHATSAPP_DELETE_DONE = "Listo, tu conversación se borró. Si me vuelves a escribir, empezaremos desde cero."
+# BORRADOR
+WHATSAPP_DELETE_CANCELLED = "Listo, no borré nada. ¿En qué te puedo ayudar?"
+
 # Frase del menú inicial que exige el prompt (instrucciones_bot.md).
 SCOPE_REMINDER = "Recuerda: este asistente responde únicamente con base en los documentos cargados."
 

@@ -5,10 +5,15 @@ Guarda, por usuario (identificado por su huella anónima, ver user_id.py):
 - sus últimos HISTORY_MAX_TURNS mensajes (pregunta y respuesta), para que el
   bot entienda preguntas de seguimiento como "¿y cuánto tiempo tarda?".
 
+Quien no escribe durante HISTORY_RETENTION_DAYS días (30 por defecto) se borra
+solo: conversación y perfil (ver la política de privacidad, /privacidad).
+
 Las métricas NO van aquí: van a SQL Server (paso 8).
 """
 
+import logging
 import sqlite3
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -36,7 +41,19 @@ CREATE TABLE IF NOT EXISTS messages (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_messages_user ON messages(user_key, id);
+-- IDs de mensajes de WhatsApp ya atendidos (Meta a veces reenvía el mismo).
+CREATE TABLE IF NOT EXISTS processed_messages (
+    message_id   TEXT PRIMARY KEY,
+    processed_at TEXT NOT NULL
+);
 """
+
+# Los IDs de mensajes procesados se guardan solo unos días.
+PROCESSED_RETENTION_DAYS = 3
+# El borrado de inactivos se revisa como máximo una vez por hora.
+PURGE_EVERY_SECONDS = 3600
+
+logger = logging.getLogger(__name__)
 
 # Columnas agregadas en el paso 6 (se crean solas en bases de datos anteriores).
 _NEW_USER_COLUMNS = {
@@ -71,9 +88,13 @@ class Visit:
 
 
 class HistoryStore:
-    def __init__(self, db_path: str | Path, max_messages: int = 6) -> None:
+    def __init__(self, db_path: str | Path, max_messages: int = 6, retention_days: int = 30) -> None:
+        """retention_days: días sin escribir tras los cuales se borra a la
+        persona (conversación y perfil). 0 = no borrar automáticamente."""
         self._db_path = Path(db_path)
         self._max_messages = max_messages
+        self._retention_days = retention_days
+        self._last_purge = float("-inf")
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
@@ -81,6 +102,7 @@ class HistoryStore:
             for name, definition in _NEW_USER_COLUMNS.items():
                 if name not in existing:
                     conn.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
+        self._purge_if_due()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -103,6 +125,7 @@ class HistoryStore:
         Colombia). Varias preguntas el mismo día cuentan como la misma visita.
         """
         when = when or now_colombia()
+        self._purge_if_due(when)
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM users WHERE user_key = ?", (user_key,)).fetchone()
             if row is None:
@@ -190,6 +213,44 @@ class HistoryStore:
                        SELECT id FROM messages WHERE user_key = ? ORDER BY id DESC LIMIT ?)""",
                 (user_key, user_key, self._max_messages),
             )
+
+    # --- Mensajes duplicados de WhatsApp ------------------------------------
+
+    def claim_message(self, message_id: str) -> bool:
+        """Anota el ID de un mensaje entrante. Devuelve True si es nuevo y
+        False si ya se había recibido (duplicado: no se responde otra vez)."""
+        now = now_colombia()
+        cutoff = (now - timedelta(days=PROCESSED_RETENTION_DAYS)).isoformat()
+        with self._connect() as conn:
+            conn.execute("DELETE FROM processed_messages WHERE processed_at < ?", (cutoff,))
+            inserted = conn.execute(
+                "INSERT OR IGNORE INTO processed_messages (message_id, processed_at) VALUES (?, ?)",
+                (message_id, now.isoformat()),
+            ).rowcount
+        return inserted == 1
+
+    # --- Borrado automático por inactividad ---------------------------------
+
+    def purge_inactive(self, now: datetime | None = None) -> int:
+        """Borra a quienes no escriben hace más de retention_days días.
+        Devuelve cuántas personas se borraron. Las métricas (anónimas) no se tocan."""
+        if self._retention_days <= 0:
+            return 0
+        cutoff = ((now or now_colombia()) - timedelta(days=self._retention_days)).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                "DELETE FROM messages WHERE user_key IN (SELECT user_key FROM users WHERE last_seen_at < ?)",
+                (cutoff,),
+            )
+            deleted = conn.execute("DELETE FROM users WHERE last_seen_at < ?", (cutoff,)).rowcount
+        if deleted:
+            logger.info("Borrado automático: %s persona(s) sin actividad en %s días.", deleted, self._retention_days)
+        return deleted
+
+    def _purge_if_due(self, now: datetime | None = None) -> None:
+        if time.monotonic() - self._last_purge >= PURGE_EVERY_SECONDS:
+            self._last_purge = time.monotonic()
+            self.purge_inactive(now)
 
     # --- Borrado ("Salir y borrar mis datos") -------------------------------
 

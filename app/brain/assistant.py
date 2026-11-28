@@ -27,7 +27,12 @@ from app.brain.router import (
     Pending,
     RouterDecision,
     ask_staff_type,
+    delete_cancelled,
+    delete_confirm,
+    delete_done,
+    is_delete_command,
     mask_personal_data,
+    parse_yes_no,
     parse_site,
     parse_staff_type,
     route,
@@ -275,6 +280,7 @@ class Assistant:
         user_key = None
         is_returning = None
         profile = None
+        forced: RouterDecision | None = None  # Respuesta ya decidida (borrado de datos)
         if self._history is not None and user_id:
             user_key = hash_user_id(user_id, self._salt)
             visit = self._history.register_visit(user_key)
@@ -285,8 +291,18 @@ class Assistant:
             staff_type = staff_type or profile.staff_type
             site = site or profile.site
 
-            # ¿El bot había dejado una pregunta abierta (tipo de personal o sede)?
-            if profile.pending_action:
+            # ¿El bot había dejado una pregunta abierta (tipo de personal, sede o
+            # confirmación de borrado)?
+            if profile.pending_action == Pending.DELETE_CONFIRM:
+                self._history.set_pending(user_key, None)
+                answer = parse_yes_no(masked)
+                if answer is True:
+                    self._history.delete_user(user_key)
+                    forced = delete_done()
+                elif answer is False:
+                    forced = delete_cancelled()
+                # Si escribió otra cosa, se cancela y se atiende su mensaje.
+            elif profile.pending_action:
                 self._history.set_pending(user_key, None)
                 answered = self._answer_pending(user_key, profile.pending_action, masked)
                 if answered is not None:
@@ -296,7 +312,7 @@ class Assistant:
                     text = profile.pending_text or masked
                 # Si no respondió con una opción válida, se atiende el mensaje tal cual.
 
-        decision = self._route(text, channel, staff_type, site, user_key, profile)
+        decision = forced or self._route(text, channel, staff_type, site, user_key, profile)
         past: list[dict[str, str]] = []
         if decision is not None:
             reply = AssistantReply(
@@ -359,6 +375,9 @@ class Assistant:
         user_key: str | None,
         profile: UserProfile | None,
     ) -> RouterDecision | None:
+        # WhatsApp: "borrar mis datos" pide confirmación (SÍ / NO) antes de borrar.
+        if channel == Channel.WHATSAPP and user_key and is_delete_command(text):
+            return delete_confirm()
         # WhatsApp: la primera vez se pregunta el tipo de personal (una sola vez).
         # Después se responde el mensaje con el que la persona llegó.
         if (

@@ -140,3 +140,37 @@ def test_without_user_id_there_is_no_memory(store):
     reply = assistant.answer("¿Cesantías?", Channel.WEB)
     assert reply.user_key is None and reply.is_returning is None
     assert len(fake.last_messages) == 2
+
+
+# --- Borrado automático por inactividad ------------------------------------------------
+
+def test_inactive_users_are_deleted_after_retention_days(tmp_path):
+    store = HistoryStore(tmp_path / "h.db", retention_days=30)
+    old = datetime(2026, 10, 1, 9, 0, tzinfo=COLOMBIA_TZ)
+    store.register_visit("viejo", when=old)
+    store.add_exchange("viejo", "p", "r")
+    store.register_visit("activo", when=old + timedelta(days=20))
+    store.add_exchange("activo", "p", "r")
+
+    deleted = store.purge_inactive(now=old + timedelta(days=31))
+    assert deleted == 1
+    assert store.get_profile("viejo") is None and store.recent_messages("viejo") == []
+    assert store.get_profile("activo") is not None and store.recent_messages("activo")
+
+
+def test_user_coming_back_after_31_days_starts_from_zero(tmp_path):
+    store = HistoryStore(tmp_path / "h.db", retention_days=30)
+    old = datetime(2026, 10, 1, 9, 0, tzinfo=COLOMBIA_TZ)
+    store.register_visit("u1", when=old)
+    store.add_exchange("u1", "p", "r")
+    store._last_purge = float("-inf")  # Forzar la revisión (normalmente es cada hora).
+    visit = store.register_visit("u1", when=old + timedelta(days=31))
+    assert visit.is_returning is False  # Ya no se recuerda: empieza de cero.
+    assert store.recent_messages("u1") == []
+
+
+def test_retention_zero_disables_automatic_deletion(tmp_path):
+    store = HistoryStore(tmp_path / "h.db", retention_days=0)
+    store.register_visit("u1", when=datetime(2020, 1, 1, tzinfo=COLOMBIA_TZ))
+    assert store.purge_inactive() == 0
+    assert store.get_profile("u1") is not None

@@ -255,3 +255,32 @@ def test_voice_and_contrast_controls():
     assert "window.isSecureContext" in js
     assert 'id="btn-contrast" aria-pressed="false"' in html
     assert "html.hc" in css
+
+
+# --- Política de privacidad ------------------------------------------------------------
+
+def test_privacy_policy_matches_how_the_system_works():
+    from app.config import Settings
+
+    html = (STATIC / "privacidad.html").read_text(encoding="utf-8")
+    for text in ("Ley 1581 de 2012", "prototipo académico", "EstudIA", "Superintendencia de Industria y Comercio",
+                 "[cédula oculta]", "[teléfono oculto]", "Salir y borrar mis datos", "OpenRouter"):
+        assert text in html, text
+    # Si cambia HISTORY_MAX_TURNS, la política debe actualizarse.
+    default_turns = Settings.model_fields["history_max_turns"].default
+    assert f"últimos {default_turns} mensajes" in html
+    assert 'href="css/preb-ia.css"' in html  # Sin CDN.
+
+
+def test_privacy_policy_has_placeholders_for_real_contact_data():
+    """Recordatorio: los marcadores se reemplazan con datos reales antes de publicar."""
+    html = (STATIC / "privacidad.html").read_text(encoding="utf-8")
+    assert "@prebel.com.co" not in html  # No se inventa un contacto de Prebel.
+
+
+def test_app_icon_for_meta():
+    import struct
+
+    data = (Path(__file__).parent.parent / "docs" / "preb-ia-icono-1024.png").read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", data[16:24]) == (1024, 1024)
