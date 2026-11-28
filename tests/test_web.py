@@ -125,7 +125,7 @@ def test_fonts_and_avatar_are_local():
 
 def test_page_has_required_texts_and_accessibility_basics():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    for text in ("Hola, soy Preb-IA", "Así funciona", "Chatear aquí", "Por WhatsApp", 'lang="es-CO"'):
+    for text in ("Hola, soy Preb-IA", "Así funciona", "Chatear aquí", "Escribir por WhatsApp", 'lang="es-CO"'):
         assert text in html
     assert html.count("<legend>") == 2 and 'role="alert"' in html
     assert ".innerHTML" not in (STATIC / "js" / "app.js").read_text(encoding="utf-8")
@@ -296,3 +296,38 @@ def test_forget_returns_503_when_history_is_down(forget_client, monkeypatch):
     monkeypatch.setattr(forget_client.store, "delete_user", fail)
     response = forget_client.post("/api/web/forget")
     assert response.status_code == 503 and response.json()["detail"] == DELETE_FAILED
+
+
+# --- Portada: WhatsApp visible pero inactivo ---------------------------------------------
+
+def _whatsapp_button(html: str) -> str:
+    match = re.search(r'<button[^>]*id="btn-whatsapp"[^>]*>', html, re.DOTALL)
+    assert match, "no se encontró el botón de WhatsApp"
+    return match.group(0)
+
+
+def test_whatsapp_button_is_always_visible_but_inactive():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    button = _whatsapp_button(html)
+    assert 'aria-disabled="true"' in button
+    assert "hidden" not in button  # Se ve siempre, aunque WHATSAPP_PUBLIC_NUMBER esté vacío.
+    assert "href" not in button and "wa.me" not in html  # No abre ningún enlace.
+    assert 'type="button"' in button  # No envía formularios.
+    assert 'title="El canal de WhatsApp está construido; se activará cuando Meta verifique la cuenta de la empresa."' in button
+    assert "Próximamente · en verificación con Meta" in html
+    assert 'aria-describedby="whatsapp-soon whatsapp-soon-detail"' in button
+
+
+def test_whatsapp_button_never_gets_a_link_from_javascript():
+    js = (STATIC / "js" / "app.js").read_text(encoding="utf-8")
+    assert "btn-whatsapp" not in js and "wa.me" not in js  # El JS no le pone enlace al botón.
+    assert "o por WhatsApp" not in js  # El paso 1 no invita a un canal inactivo.
+
+
+def test_whatsapp_button_styles():
+    css = (STATIC / "css" / "preb-ia.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.btn--soon \{[^}]*\}", css).group(0)
+    assert "cursor: not-allowed" in rule and "opacity: 0.55" in rule
+    assert "html.hc .btn--soon" in css  # Alto contraste.
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'class="btn btn--primary btn--main" id="btn-start-web"' in html  # Chat web: opción principal.

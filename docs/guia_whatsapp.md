@@ -101,7 +101,7 @@ En la terminal de uvicorn verás líneas como `Respondido a 5730…4567 (model, 
 - Agregar la línea de Prebel en **WhatsApp → Números de teléfono**. Necesita verificar el negocio en Meta Business y la línea no puede estar usándose en la app de WhatsApp normal.
 - Cambiar el token temporal por un **token permanente** de un *usuario del sistema* (Meta Business → Configuración del negocio → Usuarios del sistema).
 - En el servidor de Prebel no se usa ngrok: la URL del webhook será un dominio propio con HTTPS.
-- Poner el número público en `WHATSAPP_PUBLIC_NUMBER` para que aparezca el botón "Por WhatsApp" en la portada web.
+- Activar el botón "Escribir por WhatsApp" de la portada web. Hoy se muestra inactivo ("Próximamente · en verificación con Meta"): habrá que volver a darle el enlace `wa.me` con `WHATSAPP_PUBLIC_NUMBER`.
 
 ---
 

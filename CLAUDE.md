@@ -243,7 +243,12 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
 
 ### Chat web Preb-IA (`app/static/`)
 
-- **Portada:** "Hola, soy Preb-IA", "Así funciona" en 3 pasos y botones "Chatear aquí" / "Por WhatsApp".
+- **Portada:** "Hola, soy Preb-IA", "Así funciona" en 3 pasos y botones "Chatear aquí" (principal) / "Escribir por WhatsApp".
+  - **WhatsApp en la portada (decisión del usuario, 28/11/2026):** el botón se ve siempre pero está **inactivo** hasta que Meta verifique la cuenta. No tiene enlace ni `wa.me`, lleva `aria-disabled="true"`, opacidad 0.55, `cursor: not-allowed` y borde punteado en el color primario.
+  - Muestra la nota "Próximamente · en verificación con Meta" y el tooltip "El canal de WhatsApp está construido; se activará cuando Meta verifique la cuenta de la empresa.".
+  - Sigue alcanzable con teclado, para que el lector de pantalla explique por qué no está disponible, pero no hace nada.
+  - El JS ya no le pone enlace, aunque `/api/web/config` siga entregando `whatsapp_url`.
+  - Con código de acceso vacío, el paso 1 dice "Entra con el botón «Chatear aquí»." (sin "o por WhatsApp").
 - **Código de acceso** (`WEB_ACCESS_CODE`) antes de chatear. **Opcional** (decisión del usuario, 2026-11-27): si está vacío, "Chatear aquí" va directo al paso inicial y el paso 1 de "Así funciona" no menciona el código. Texto de la pantalla del código: "Escribe el código de acceso para esta demo."
 - **En producción**, el código de la demo no sería el control de acceso. Se reemplazaría por el inicio de sesión de la intranet de Prebel o se limitaría la página a la red de la empresa.
 - **Paso inicial:** tipo de personal (Operativo, Impulso y mercado, Administrativo, Practicante) y sede (Productora, Comercial, Rionegro, Fuera de sede).

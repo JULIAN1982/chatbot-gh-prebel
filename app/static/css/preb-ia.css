@@ -307,6 +307,26 @@ main:focus { outline: none; }
 .composer__hint, .composer__error { grid-column: 1 / -1; margin: 0; font-size: 0.82rem; }
 .composer__error { min-height: 0; }
 
+/* --- Portada: WhatsApp visible pero inactivo ("Próximamente") ---
+   No es un error: es un canal construido que espera la verificación de Meta.
+   Los controles inactivos no tienen requisito de contraste (WCAG 1.4.3); la
+   nota "Próximamente" sí va con contraste completo. */
+.actions--cover { align-items: flex-start; }
+.btn--main { box-shadow: 0 4px 14px rgba(64, 99, 125, 0.35); }
+.soon { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
+.btn--soon {
+  gap: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border: 2px dashed var(--color-primary);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn--soon:hover { background: var(--color-surface); }
+.btn--soon:focus-visible { opacity: 0.8; }  /* Al llegar con teclado, se distingue mejor. */
+.btn__icon { flex: none; }
+.soon__note { margin: 0; font-size: 0.85rem; color: var(--color-text); }
+
 /* --- Política de privacidad --- */
 .legal h2 { margin: 1.75rem 0 0.5rem; }
 .legal ul { padding-left: 1.25rem; margin: 0 0 1rem; }
@@ -382,8 +402,12 @@ html.hc .msg__body th, html.hc .msg__body td { border-color: #000000; }
 html.hc .msg__body th { background: #FFFFFF; color: #000000; }
 html.hc .form-error:not(:empty) { border-left-color: #000000; }
 html.hc .dialog::backdrop { background: rgba(0, 0, 0, 0.75); }
+html.hc .btn--soon { background: #FFFFFF; color: #000000; border: 2px dashed #000000; }
+html.hc .btn--main { box-shadow: none; }
+html.hc .soon__note { color: #000000; }
 
 @media (max-width: 480px) {
+  .soon { width: 100%; }
   .topbar__tools { margin-left: 0; width: 100%; }
   /* En celular solo se ve el ícono; el texto sigue disponible para el lector de pantalla. */
   .composer__mic-label {

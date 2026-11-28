@@ -635,13 +635,10 @@
           var strong = document.createElement("strong");
           strong.textContent = "Entra";
           step.appendChild(strong);
-          step.appendChild(document.createTextNode(" con el botón \u00abChatear aquí\u00bb o por WhatsApp."));
+          step.appendChild(document.createTextNode(" con el botón \u00abChatear aquí\u00bb."));
         }
-        if (data.whatsapp_url) {
-          var link = $("btn-whatsapp");
-          link.href = data.whatsapp_url;
-          link.hidden = false;
-        }
+        // El botón de WhatsApp de la portada es solo informativo (inactivo hasta que
+        // Meta verifique la cuenta): no recibe enlace aunque haya whatsapp_url.
         show(initialScreen(), false);
       })
       .catch(function () {
