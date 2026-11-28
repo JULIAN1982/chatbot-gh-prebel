@@ -15,7 +15,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.channels import web, whatsapp
+from app.channels import twilio_whatsapp, web, whatsapp
 from app.config import get_settings
 
 APP_VERSION = "0.4.0"
@@ -53,6 +53,7 @@ async def security_headers(request: Request, call_next):
 
 app.include_router(web.router)
 app.include_router(whatsapp.router)
+app.include_router(twilio_whatsapp.router)  # Apagado salvo TWILIO_ENABLED=true
 
 # Ruta de pruebas del cerebro: solo en tu computador, nunca en producción.
 if settings.app_env == "development":

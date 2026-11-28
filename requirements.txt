@@ -14,5 +14,8 @@ pydantic-settings==2.16.3
 # Conexión a SQL Server (métricas). Necesita un driver ODBC de Microsoft.
 pyodbc==5.5.0
 
+# WhatsApp por Twilio Sandbox: validar la firma y armar la respuesta (TwiML)
+twilio==9.13.0
+
 # Pruebas automáticas (python -m pytest)
 pytest==9.2.0

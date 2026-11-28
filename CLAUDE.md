@@ -39,7 +39,7 @@
 
 ### Pendiente
 
-1. **Bloqueo de WhatsApp en Meta.** Meta acepta el envío y luego falla con **131031 "Business Account locked"**; `check_demo` muestra `BLOCKED`.
+1. **Bloqueo de WhatsApp en Meta.** Meta acepta el envío y luego falla con **131031 "Business Account locked"**; `check_demo` muestra `BLOCKED`. **Mientras tanto, la demo de WhatsApp puede ir por Twilio Sandbox** (`docs/guia_whatsapp.md`).
    - Para ver qué entidad está bloqueada y por qué: `python -m scripts.whatsapp_health 978582708266959`.
    - Se resuelve en *Business Support Home* de Meta, pidiendo revisión.
    - Alternativa si no se levanta a tiempo: nueva app con otra cuenta de WhatsApp Business de prueba; luego repetir `docs/guia_whatsapp.md` y `scripts/whatsapp_subscribe.py`.
@@ -132,6 +132,21 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
     - `scripts/whatsapp_subscribe.py <WABA_ID> [--solo-revisar]`: suscribe la app a la cuenta de WhatsApp Business. Fue necesario: sin eso no llegaban los mensajes reales.
     - `scripts/whatsapp_health.py <WABA_ID> [--numero ID]`: lee `health_status` del número y de la cuenta y dice en español qué está bloqueado y por qué.
   - IDs de la demo: WABA `978582708266959`, Phone Number ID `1480367571818705` (no son secretos).
+- **Canal alternativo: Twilio WhatsApp Sandbox** (28/11/2026, porque Meta bloquea con 131031; el canal de Meta no se tocó).
+  - `app/channels/twilio_whatsapp.py`, `POST /webhook/twilio`:
+    - recibe el formulario de Twilio (`From`, `Body`, `MessageSid`, `NumMedia`) y lo lee a mano, sin python-multipart;
+    - valida `X-Twilio-Signature` con `twilio.request_validator.RequestValidator` (librería `twilio==9.13.0`) y **`TWILIO_WEBHOOK_URL`**, la URL pública de ngrok, porque Twilio firma con esa;
+    - si la firma no es válida responde 403; con `TWILIO_ENABLED=false` responde 404, y sin token o URL, 503.
+  - Usa el mismo cerebro con `Channel.WHATSAPP_TWILIO`:
+    - `Channel.is_whatsapp` hace que formato, menú numerado, pregunta del tipo de personal y "borrar mis datos" sean iguales a Meta;
+    - `prompt_value` le dice "whatsapp" al modelo;
+    - en las métricas, `canal = whatsapp_twilio`.
+  - `From` "whatsapp:+57…" → se quitan "whatsapp:" y "+", así la huella es igual a la del canal de Meta.
+  - Duplicados por `MessageSid` con `claim_message`. Si `NumMedia > 0` (o el cuerpo está vacío), responde `WHATSAPP_TEXT_ONLY`.
+  - Responde con TwiML (`MessagingResponse`) en la misma petición; Twilio espera como máximo 15 s. Los mensajes van partidos en partes de hasta 1600 caracteres con `split_for_whatsapp`.
+  - **SQL Server:** `CK_metricas_canal` ahora acepta `whatsapp_twilio`. `create_metrics_table.sql` reemplaza la restricción en bases ya creadas (hay que **volver a ejecutarlo**), y `vw_consultas_por_dia_categoria` suma Meta y Twilio en la columna `whatsapp`.
+  - La política de privacidad nombra a Twilio como intermediario en las demostraciones.
+  - Guía: `docs/guia_whatsapp.md`, sección "Demo con Twilio Sandbox" (cuenta, sandbox, `join`, que dura 3 días, URL de ngrok). Pruebas: `tests/test_twilio_whatsapp.py`.
   - **Publicar la app en Meta** exige una política de privacidad y un ícono:
     - La política es `app/static/privacidad.html` y se sirve en `/privacidad`. Está en lenguaje simple y cita la Ley 1581 de 2012 y el Decreto 1377 de 2013. Explica los datos que se procesan, sus finalidades, el proveedor de IA (OpenRouter/Claude), Meta, la retención del historial y los derechos ante la SIC.
     - Tiene marcadores `[NOMBRE DEL RESPONSABLE]`, `[CORREO DE CONTACTO]` y `[CIUDAD]` que el usuario debe reemplazar; nunca se inventan contactos.

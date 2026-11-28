@@ -76,6 +76,14 @@ class Settings(BaseSettings):
     whatsapp_app_secret: SecretStr = SecretStr("")  # Para comprobar la firma X-Hub-Signature-256.
     whatsapp_api_version: str = "v23.0"
 
+    # --- WhatsApp por Twilio Sandbox (demo alternativa) ---
+    twilio_enabled: bool = False  # False = /webhook/twilio responde 404.
+    twilio_account_sid: str = ""
+    twilio_auth_token: SecretStr = SecretStr("")  # Para validar X-Twilio-Signature.
+    # URL pública EXACTA configurada en Twilio (con ngrok, la de ngrok): Twilio
+    # firma con esa URL, no con la que ve el servidor detrás del túnel.
+    twilio_webhook_url: str = ""
+
     # --- Chat web Preb-IA ---
     web_access_code: SecretStr = SecretStr("")  # Código para entrar al chat web.
     whatsapp_public_number: str = ""  # Botón "Por WhatsApp" de la portada.

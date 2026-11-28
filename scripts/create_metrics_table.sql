@@ -50,7 +50,7 @@ BEGIN
             'intranet_datos_sensibles', 'escalamiento_gh', 'fuera_de_alcance', 'menu_saludo')),
         CONSTRAINT CK_metricas_ruta CHECK (ruta_tomada IN (
             'autoservicio_kb', 'redirigido_intranet', 'escalado_gh', 'no_disponible', 'menu')),
-        CONSTRAINT CK_metricas_canal CHECK (canal IN ('whatsapp', 'web')),
+        CONSTRAINT CK_metricas_canal CHECK (canal IN ('whatsapp', 'web', 'whatsapp_twilio')),
         CONSTRAINT CK_metricas_tipo CHECK (tipo_personal IS NULL OR tipo_personal IN (
             'operativo', 'impulso_y_mercado', 'administrativo', 'practicante')),
         CONSTRAINT CK_metricas_sede CHECK (sede IS NULL OR sede IN (
@@ -60,6 +60,22 @@ BEGIN
 
     CREATE INDEX IX_metricas_fecha ON dbo.metricas_interacciones ([timestamp]);
     CREATE INDEX IX_metricas_usuario ON dbo.metricas_interacciones (telefono_id);
+END
+GO
+
+/* --- Canal whatsapp_twilio (agregado el 28/11/2026) -----------------------
+   En bases creadas antes, la restricción de canal solo aceptaba whatsapp y
+   web. Se reemplaza para aceptar también whatsapp_twilio (Twilio Sandbox). */
+IF NOT EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE name = N'CK_metricas_canal' AND definition LIKE N'%whatsapp_twilio%'
+)
+BEGIN
+    IF OBJECT_ID(N'dbo.CK_metricas_canal', N'C') IS NOT NULL
+        ALTER TABLE dbo.metricas_interacciones DROP CONSTRAINT CK_metricas_canal;
+    ALTER TABLE dbo.metricas_interacciones
+        ADD CONSTRAINT CK_metricas_canal CHECK (canal IN ('whatsapp', 'web', 'whatsapp_twilio'));
+    PRINT N'Canal whatsapp_twilio habilitado en las métricas.';
 END
 GO
 
@@ -76,7 +92,7 @@ SELECT
     CAST([timestamp] AS DATE) AS fecha,
     categoria_consulta,
     COUNT(*)                                        AS total,
-    SUM(CASE WHEN canal = 'whatsapp' THEN 1 ELSE 0 END) AS whatsapp,
+    SUM(CASE WHEN canal IN ('whatsapp', 'whatsapp_twilio') THEN 1 ELSE 0 END) AS whatsapp,  -- Meta + Twilio
     SUM(CASE WHEN canal = 'web' THEN 1 ELSE 0 END)      AS web
 FROM dbo.metricas_interacciones
 GROUP BY CAST([timestamp] AS DATE), categoria_consulta;

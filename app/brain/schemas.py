@@ -10,8 +10,20 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class Channel(StrEnum):
-    WHATSAPP = "whatsapp"
+    WHATSAPP = "whatsapp"  # WhatsApp Cloud API de Meta
     WEB = "web"
+    WHATSAPP_TWILIO = "whatsapp_twilio"  # WhatsApp por Twilio Sandbox (demo alternativa)
+
+    @property
+    def is_whatsapp(self) -> bool:
+        """Meta y Twilio son WhatsApp: mismo formato, menú numerado y comandos.
+        Solo se distinguen en las métricas (campo canal)."""
+        return self in (Channel.WHATSAPP, Channel.WHATSAPP_TWILIO)
+
+    @property
+    def prompt_value(self) -> str:
+        """Canal que se le indica al modelo (formato_salida.md solo conoce whatsapp y web)."""
+        return Channel.WHATSAPP.value if self.is_whatsapp else self.value
 
 
 class StaffType(StrEnum):

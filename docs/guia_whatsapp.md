@@ -102,3 +102,94 @@ En la terminal de uvicorn verás líneas como `Respondido a 5730…4567 (model, 
 - Cambiar el token temporal por un **token permanente** de un *usuario del sistema* (Meta Business → Configuración del negocio → Usuarios del sistema).
 - En el servidor de Prebel no se usa ngrok: la URL del webhook será un dominio propio con HTTPS.
 - Poner el número público en `WHATSAPP_PUBLIC_NUMBER` para que aparezca el botón "Por WhatsApp" en la portada web.
+
+---
+
+## Demo con Twilio Sandbox
+
+**Para qué:** mientras Meta bloquee la entrega (error 131031), puedes mostrar Preb-IA en WhatsApp usando el **Sandbox de Twilio**: un número de WhatsApp de pruebas que Twilio comparte con sus desarrolladores. El canal de Meta no se toca; los dos pueden estar activos a la vez.
+
+**Cómo funciona:** escribes desde tu celular al número del Sandbox → Twilio avisa a tu servidor (por ngrok) en `/webhook/twilio` → Preb-IA responde con el mismo cerebro → Twilio te entrega la respuesta en WhatsApp.
+
+```
+Celular ──WhatsApp──► Twilio Sandbox ──aviso──► ngrok ──► tu PC: /webhook/twilio
+   ▲                                                            │
+   └──────────── respuesta (en la misma llamada, TwiML) ◄───────┘
+```
+
+### 1. Crear la cuenta (una sola vez)
+
+1. Entra a <https://www.twilio.com/try-twilio> y crea una cuenta gratuita (pide verificar tu correo y tu celular).
+2. En la **Twilio Console** (la página principal al entrar), busca el recuadro **Account Info**. Ahí están:
+   - **Account SID** (empieza por `AC…`).
+   - **Auth Token** (pulsa "Show" para verlo). Es una clave secreta: solo va en tu `.env`.
+
+### 2. Activar el Sandbox de WhatsApp
+
+1. En el menú de la izquierda: **Messaging → Try it out → Send a WhatsApp message**.
+2. Acepta las condiciones si te las pide. Verás el **número del Sandbox** (por ejemplo `+1 415 523 8886`) y un **código para unirte**, del tipo `join palabra-palabra`.
+
+### 3. Unir tu celular al Sandbox ("join")
+
+1. Desde tu WhatsApp, escribe al número del Sandbox el mensaje exacto que te muestra Twilio, por ejemplo: `join palabra-palabra`.
+2. Twilio responde confirmando que te uniste.
+3. **La unión dura 3 días.** Pasado ese tiempo (o si Twilio te dice que la sesión expiró), vuelve a enviar el mismo `join …`. Cada persona que vaya a probar en la demo debe hacer este paso desde su celular.
+
+### 4. Pegar la URL de ngrok en Twilio
+
+1. Arranca la app (Docker o uvicorn) y ngrok:
+   ```powershell
+   ngrok http 8000 --url=https://chivalry-voice-both.ngrok-free.dev
+   ```
+2. En Twilio: **Messaging → Try it out → Send a WhatsApp message → pestaña Sandbox settings**.
+3. En **"When a message comes in"** pega exactamente:
+   ```
+   https://chivalry-voice-both.ngrok-free.dev/webhook/twilio
+   ```
+   y en **Method** elige **POST**. Guarda (**Save**).
+
+### 5. Agregar al `.env`
+
+```
+TWILIO_ENABLED=true
+TWILIO_ACCOUNT_SID=ACxxxxxxxx (tu Account SID)
+TWILIO_AUTH_TOKEN=(tu Auth Token)
+TWILIO_WEBHOOK_URL=https://chivalry-voice-both.ngrok-free.dev/webhook/twilio
+```
+
+**Importante:** `TWILIO_WEBHOOK_URL` debe ser **idéntica, letra por letra**, a la que pegaste en Twilio (https, sin `/` al final). Twilio firma cada aviso usando esa URL; si no coinciden, el bot responde **403** (firma inválida) y no contesta.
+
+Reinicia la app para que tome los cambios (`docker compose up -d --build` la primera vez, porque se agregó una librería; luego basta `docker compose up -d`).
+
+### 6. Probar
+
+Escribe al número del Sandbox:
+
+1. `hola` → pregunta tu tipo de personal.
+2. `3` → menú numerado.
+3. `¿Cómo retiro mis cesantías para vivienda?` → respuesta con *negrita* y el aviso de IA al final.
+4. `asesor` → contactos de Gestión Humana.
+5. Una foto → "Por ahora solo puedo leer mensajes de texto…".
+6. `borrar mis datos` → confirmación; responde `SI` → borrado.
+
+En la terminal (`docker compose logs -f`) verás `Twilio: respondido a 5730…4567 (…)`. En SQL Server, esas métricas quedan con **canal = `whatsapp_twilio`**, separadas de las de Meta.
+
+### Problemas frecuentes (Twilio)
+
+| Síntoma | Causa probable |
+|---|---|
+| El bot no responde y en la terminal aparece `firma inválida` | `TWILIO_WEBHOOK_URL` no es idéntica a la URL del Sandbox, o el `TWILIO_AUTH_TOKEN` no es el de esta cuenta. |
+| `POST /webhook/twilio 404` | `TWILIO_ENABLED` no está en `true` o no reiniciaste la app. |
+| Twilio dice que no estás unido / no llega nada | Pasaron los 3 días: vuelve a enviar `join …`. |
+| Las métricas de Twilio van al archivo de respaldo | La base no acepta todavía el canal nuevo: vuelve a ejecutar `scripts\create_metrics_table.sql` (ver abajo). |
+| Respuestas muy largas tardan y no llegan | Twilio espera máximo 15 segundos. Repite la pregunta o pide un tema más concreto. |
+
+### Una sola vez: habilitar el canal en SQL Server
+
+La tabla de métricas solo aceptaba los canales `whatsapp` y `web`. Vuelve a ejecutar el script (no borra datos):
+
+```powershell
+sqlcmd -S localhost -E -f 65001 -i scripts\create_metrics_table.sql
+```
+
+Debe mostrar `Canal whatsapp_twilio habilitado en las métricas.`

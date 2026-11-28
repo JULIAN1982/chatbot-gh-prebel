@@ -288,7 +288,7 @@ def route(
 
     # 1. Saludo o menú, sin ninguna pregunta (cualquier palabra extra → modelo).
     if not words or all(w in _GREETING_WORDS for w in words):
-        menu = msg.WHATSAPP_MENU if channel == Channel.WHATSAPP else msg.WEB_MENU
+        menu = msg.WHATSAPP_MENU if channel.is_whatsapp else msg.WEB_MENU
         return _menu_reply(menu, "saludo y menú", channel)
 
     # 2. Opción del menú (número) o botón de acceso rápido.

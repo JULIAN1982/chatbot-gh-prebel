@@ -33,7 +33,7 @@ class FormattedMessage:
 
 
 def format_reply(text: str, channel: Channel, show_ai_notice: bool) -> FormattedMessage:
-    body = to_whatsapp(text) if channel == Channel.WHATSAPP else to_web(text)
+    body = to_whatsapp(text) if channel.is_whatsapp else to_web(text)
     return FormattedMessage(body=body, notice=AI_NOTICE if show_ai_notice else None)
 
 

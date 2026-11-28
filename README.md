@@ -8,7 +8,7 @@ Asistente que responde las preguntas de los empleados de **Prebel S.A.S. BIC** s
 
 ## Qué hace
 
-- **Dos canales, un solo cerebro:** WhatsApp Cloud API y chat web "Preb-IA" usan la misma lógica.
+- **Dos canales, un solo cerebro:** WhatsApp Cloud API y chat web "Preb-IA" usan la misma lógica. Para demostraciones, WhatsApp también puede ir por **Twilio Sandbox** (`/webhook/twilio`, apagado por defecto).
 - **Fiel a los documentos:** el modelo recibe las instrucciones de Gestión Humana y los 4 documentos completos; si algo no está, responde el mensaje oficial de no disponibilidad. Cada respuesta indica su **fuente oficial**.
 - **Resuelve sin IA lo que no la necesita:** menú, "hablar con alguien" / "asesor", Mi Business Partner, saldo de vacaciones y datos personales (envía a la intranet). Funciona aunque el modelo esté caído.
 - **Según el público:** tipo de personal (operativo, impulso y mercado, administrativo, practicante) y sede.
@@ -87,6 +87,7 @@ Todas las variables están explicadas en [.env.example](.env.example). Las princ
 | `WEB_ACCESS_CODE` | Código para entrar al chat web (vacío = sin código) |
 | `INTRANET_URL` | Enlace de la Prebelnet para datos personales |
 | `WHATSAPP_*` | Credenciales de la app de Meta |
+| `TWILIO_*` | WhatsApp por Twilio Sandbox (demo alternativa; `TWILIO_ENABLED=false` lo apaga) |
 | `DOCKER_*` | Usuario SQL y modo, solo para Docker |
 
 ## Pruebas

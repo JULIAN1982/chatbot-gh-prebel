@@ -105,7 +105,7 @@ def build_user_message(
     """Antepone el bloque [Contexto] que describe prompts/formato_salida.md."""
     context = (
         "[Contexto]\n"
-        f"canal: {channel.value}\n"
+        f"canal: {channel.prompt_value}\n"
         f"tipo_personal: {staff_type.value if staff_type else 'no indicado'}\n"
         f"sede: {site.value if site else 'no indicada'}\n"
         "[/Contexto]"
@@ -381,7 +381,7 @@ class Assistant:
         profile: UserProfile | None,
     ) -> RouterDecision | None:
         # WhatsApp: "borrar mis datos" pide confirmación (SÍ / NO) antes de borrar.
-        if channel == Channel.WHATSAPP and user_key and is_delete_command(text):
+        if channel.is_whatsapp and user_key and is_delete_command(text):
             # Sin historial no se podría recordar la confirmación ni borrar nada.
             if not getattr(self._history, "available", True):
                 return delete_failed()
@@ -389,7 +389,7 @@ class Assistant:
         # WhatsApp: la primera vez se pregunta el tipo de personal (una sola vez).
         # Después se responde el mensaje con el que la persona llegó.
         if (
-            channel == Channel.WHATSAPP
+            channel.is_whatsapp
             and user_key
             and staff_type is None
             and profile is not None
