@@ -57,7 +57,7 @@ DELETE_FAILED = "No pude borrar tus datos en este momento. Intenta de nuevo en u
 # APROBADO (2026-11-27)
 WHATSAPP_DELETE_CANCELLED = "Listo, no borré nada. ¿En qué te puedo ayudar?"
 
-# BORRADOR. Chat web: se superó el límite de mensajes por hora.
+# APROBADO (2026-11-28). Chat web: se superó el límite de mensajes por hora.
 WEB_RATE_LIMITED = "Has enviado muchos mensajes seguidos. Espera unos minutos e inténtalo de nuevo."
 
 # Frase del menú inicial que exige el prompt (instrucciones_bot.md).
