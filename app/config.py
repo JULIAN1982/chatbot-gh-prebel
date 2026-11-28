@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     # URL pública EXACTA configurada en Twilio (con ngrok, la de ngrok): Twilio
     # firma con esa URL, no con la que ve el servidor detrás del túnel.
     twilio_webhook_url: str = ""
+    # Número del Sandbox de Twilio (formato whatsapp:+1...) y número de prueba
+    # para scripts/twilio_trial_check.py (formato whatsapp:+57...).
+    twilio_sandbox_number: str = ""
+    twilio_test_to: str = ""
 
     # --- Chat web Preb-IA ---
     web_access_code: SecretStr = SecretStr("")  # Código para entrar al chat web.

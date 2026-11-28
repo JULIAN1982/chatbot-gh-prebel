@@ -193,3 +193,10 @@ sqlcmd -S localhost -E -f 65001 -i scripts\create_metrics_table.sql
 ```
 
 Debe mostrar `Canal whatsapp_twilio habilitado en las métricas.`
+
+### Nota: cuenta Twilio "Limited trial" (sin webhook) — polling pendiente
+
+Con el plan gratuito **Limited trial** no se puede configurar el webhook del Sandbox. Se probó la alternativa de consultar la API periódicamente (*polling*) con `scripts/twilio_trial_check.py`, pero **esta cuenta no registra los mensajes entrantes**: aunque se envíe `join twilio-trial` desde el celular, los *Logs* de Twilio quedan vacíos. Por eso el lector periódico (`twilio_poller`) **quedó pendiente** y no se construyó.
+
+- `python -m scripts.twilio_trial_check --solo-listar` sirve para comprobar si la cuenta ya registra mensajes entrantes (por ejemplo, tras pasar a una cuenta de pago).
+- Si eso cambia, el siguiente paso sería el lector periódico; mientras tanto, la demo de WhatsApp va por el webhook de Twilio (`/webhook/twilio`, requiere una cuenta que permita configurarlo) o por el video de respaldo.
