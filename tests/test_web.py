@@ -284,3 +284,15 @@ def test_app_icon_for_meta():
     data = (Path(__file__).parent.parent / "docs" / "preb-ia-icono-1024.png").read_bytes()
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     assert struct.unpack(">II", data[16:24]) == (1024, 1024)
+
+
+def test_forget_returns_503_when_history_is_down(forget_client, monkeypatch):
+    from app.brain.messages import DELETE_FAILED
+    from app.storage.history import HistoryUnavailable
+
+    def fail(user_key):
+        raise HistoryUnavailable("caído")
+
+    monkeypatch.setattr(forget_client.store, "delete_user", fail)
+    response = forget_client.post("/api/web/forget")
+    assert response.status_code == 503 and response.json()["detail"] == DELETE_FAILED

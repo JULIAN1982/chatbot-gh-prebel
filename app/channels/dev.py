@@ -11,6 +11,8 @@ from app.brain.assistant import Assistant
 from app.brain.schemas import Channel, Classification, Site, StaffType
 from app.channels.deps import get_assistant, get_history
 from app.config import get_settings
+from app.brain.messages import DELETE_FAILED
+from app.storage.history import HistoryUnavailable
 from app.storage.user_id import hash_user_id
 
 router = APIRouter(prefix="/dev", tags=["Pruebas (solo desarrollo)"])
@@ -100,4 +102,7 @@ def ask(body: AskRequest, assistant: Assistant = Depends(get_assistant)) -> AskR
 @router.delete("/history/{user_id}")
 def forget(user_id: str) -> dict[str, bool]:
     """Borra la conversación y el perfil de un usuario (como "Salir y borrar mis datos")."""
-    return {"deleted": get_history().delete_user(hash_user_id(user_id, _require_salt()))}
+    try:
+        return {"deleted": get_history().delete_user(hash_user_id(user_id, _require_salt()))}
+    except HistoryUnavailable:
+        raise HTTPException(503, DELETE_FAILED) from None

@@ -4,7 +4,8 @@ from functools import lru_cache
 
 from app.brain.assistant import Assistant
 from app.config import get_settings
-from app.storage.history import HistoryStore
+from app.storage.history import HistoryBackend, HistoryStore
+from app.storage.history_sqlserver import ResilientHistory, SqlServerHistoryStore
 from app.storage.metrics import MetricsRecorder
 
 
@@ -22,8 +23,15 @@ def get_assistant() -> Assistant:
 
 
 @lru_cache
-def get_history() -> HistoryStore:
+def get_history() -> HistoryBackend:
+    """Historial según HISTORY_BACKEND: SQLite (por defecto) o SQL Server.
+    En SQL Server va envuelto en ResilientHistory: si la base no responde,
+    el bot sigue contestando sin memoria."""
     settings = get_settings()
+    if settings.history_backend == "sqlserver":
+        connect = MetricsRecorder.from_settings(settings).connection_factory
+        store = SqlServerHistoryStore(connect, settings.history_max_turns, settings.history_retention_days)
+        return ResilientHistory(store, name="SQL Server")
     return HistoryStore(
         settings.history_db_file, settings.history_max_turns, settings.history_retention_days
     )

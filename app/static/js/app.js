@@ -586,7 +586,12 @@
       request
         .then(function (response) {
           // 401: la sesión ya no es válida, no hay nada que borrar en el servidor.
-          if (!response.ok && response.status !== 401) { throw new Error("No se pudieron borrar tus datos. Inténtalo de nuevo."); }
+          if (!response.ok && response.status !== 401) {
+            // 503: el historial no responde. Se muestra el mensaje aprobado y NO se borra nada local.
+            return response.json().catch(function () { return {}; }).then(function (data) {
+              throw new Error(data.detail || "No se pudieron borrar tus datos. Inténtalo de nuevo.");
+            });
+          }
           clearLocalData();
           dialog.close();
           show("cover");

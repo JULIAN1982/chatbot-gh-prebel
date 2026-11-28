@@ -52,6 +52,8 @@ WHATSAPP_DELETE_CONFIRM = (
 )
 # APROBADO (2026-11-27)
 WHATSAPP_DELETE_DONE = "Listo, tu conversación se borró. Si me vuelves a escribir, empezaremos desde cero."
+# APROBADO (2026-11-27). Web y WhatsApp: el historial no responde y no se puede borrar.
+DELETE_FAILED = "No pude borrar tus datos en este momento. Intenta de nuevo en unos minutos."
 # APROBADO (2026-11-27)
 WHATSAPP_DELETE_CANCELLED = "Listo, no borré nada. ¿En qué te puedo ayudar?"
 

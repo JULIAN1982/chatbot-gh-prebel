@@ -41,6 +41,18 @@ DOCKER_APP_ENV=production
 - `DOCKER_APP_ENV=development` si quieres `/docs` → `/dev/ask` dentro de Docker para la demo.
 - El resto del `.env` (modelo, WhatsApp, código de acceso…) se usa igual que en local. El `.env` **no** se copia a la imagen.
 
+### Opcional: historial en SQL Server
+
+Por defecto el historial va en `data/history.db` (SQLite). Para guardarlo en SQL Server (esquema `historial` de ChatbotGH, separado de las métricas):
+
+```powershell
+sqlcmd -S localhost -E -f 65001 -i scripts\create_history_tables.sql
+python -m scripts.migrate_history_to_sqlserver --solo-revisar   # cuánto copiaría
+python -m scripts.migrate_history_to_sqlserver                  # copia el historial actual
+```
+
+y en el `.env`: `HISTORY_BACKEND=sqlserver`. El contenedor usa el mismo usuario SQL (`chatbot_metricas`), que tiene permisos de leer, escribir y borrar solo en ese esquema. Si SQL Server no responde, el bot sigue contestando sin memoria.
+
 ## 4. Arrancar
 
 Detén primero el uvicorn local (los dos usan el puerto 8000).

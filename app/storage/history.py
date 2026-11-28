@@ -1,4 +1,6 @@
-"""Memoria de conversación en SQLite (un archivo: HISTORY_DB_PATH).
+"""Memoria de conversación. Esta es la versión SQLite (un archivo: HISTORY_DB_PATH),
+la que se usa por defecto. La versión SQL Server está en history_sqlserver.py
+(HISTORY_BACKEND=sqlserver); las dos cumplen el mismo contrato (HistoryBackend).
 
 Guarda, por usuario (identificado por su huella anónima, ver user_id.py):
 - su perfil: tipo de personal, sede, fecha del primer contacto y de la última;
@@ -18,7 +20,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Protocol
 
 from app.brain.schemas import Site, StaffType
 
@@ -84,10 +86,47 @@ class Visit:
     """Resultado de registrar una interacción."""
 
     profile: UserProfile
-    is_returning: bool  # es_recurrente para las métricas
+    is_returning: bool | None  # es_recurrente para las métricas (None = no se pudo saber)
+
+
+class HistoryUnavailable(Exception):
+    """El historial no responde (por ejemplo, SQL Server caído). Solo se lanza
+    cuando no se puede seguir sin él: al pedir borrar los datos."""
+
+
+class HistoryBackend(Protocol):
+    """Lo que el cerebro y los canales necesitan del historial, se guarde
+    donde se guarde (SQLite o SQL Server)."""
+
+    def register_visit(self, user_key: str, when: datetime | None = None) -> Visit: ...
+    def get_profile(self, user_key: str) -> UserProfile | None: ...
+    def set_pending(self, user_key: str, action: str | None, text: str | None = None) -> None: ...
+    def mark_staff_type_asked(self, user_key: str) -> None: ...
+    def update_profile(self, user_key: str, staff_type: StaffType | None = None, site: Site | None = None) -> None: ...
+    def recent_messages(self, user_key: str) -> list[dict[str, str]]: ...
+    def add_exchange(self, user_key: str, question: str, answer: str) -> None: ...
+    def claim_message(self, message_id: str) -> bool: ...
+    def purge_inactive(self, now: datetime | None = None) -> int: ...
+    def delete_user(self, user_key: str) -> bool: ...
+
+
+def is_returning_visitor(first_seen: datetime, when: datetime) -> bool:
+    """Recurrente = su primer contacto fue en un día anterior (hora de Colombia)."""
+    return first_seen.astimezone(COLOMBIA_TZ).date() < when.astimezone(COLOMBIA_TZ).date()
+
+
+def drop_leading_answers(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    """El historial debe empezar con una pregunta, no con una respuesta suelta."""
+    while messages and messages[0]["role"] != "user":
+        messages.pop(0)
+    return messages
 
 
 class HistoryStore:
+    """Historial en SQLite (HISTORY_BACKEND=sqlite, el valor por defecto)."""
+
+    available = True  # SQLite es un archivo local: siempre está disponible.
+
     def __init__(self, db_path: str | Path, max_messages: int = 6, retention_days: int = 30) -> None:
         """retention_days: días sin escribir tras los cuales se borra a la
         persona (conversación y perfil). 0 = no borrar automáticamente."""
@@ -139,8 +178,7 @@ class HistoryStore:
                     "UPDATE users SET last_seen_at = ? WHERE user_key = ?",
                     (when.isoformat(), user_key),
                 )
-                first_day = datetime.fromisoformat(row["first_seen_at"]).astimezone(COLOMBIA_TZ).date()
-                is_returning = first_day < when.astimezone(COLOMBIA_TZ).date()
+                is_returning = is_returning_visitor(datetime.fromisoformat(row["first_seen_at"]), when)
         profile = self.get_profile(user_key)
         assert profile is not None
         return Visit(profile=profile, is_returning=is_returning)
@@ -194,11 +232,7 @@ class HistoryStore:
                 "SELECT role, content FROM messages WHERE user_key = ? ORDER BY id DESC LIMIT ?",
                 (user_key, self._max_messages),
             ).fetchall()
-        messages = [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
-        # El historial debe empezar con una pregunta, no con una respuesta suelta.
-        while messages and messages[0]["role"] != "user":
-            messages.pop(0)
-        return messages
+        return drop_leading_answers([{"role": r["role"], "content": r["content"]} for r in reversed(rows)])
 
     def add_exchange(self, user_key: str, question: str, answer: str) -> None:
         """Guarda una pregunta con su respuesta y borra los mensajes más viejos."""

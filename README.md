@@ -23,7 +23,7 @@ Asistente que responde las preguntas de los empleados de **Prebel S.A.S. BIC** s
 WhatsApp ──► /webhook/whatsapp ─┐
                                 ├─► Cerebro (app/brain/assistant.py)
 Chat web ──► /api/web/chat ─────┘     1. Enmascarar cédulas y teléfonos
-                                      2. Perfil e historial (SQLite)
+                                      2. Perfil e historial (SQLite o SQL Server)
                                       3. Enrutador sin IA (menú, derivación, BP, intranet…)
                                       4. Modelo (OpenRouter · Claude Haiku 5.5) + clasificación JSON
                                       5. Formato por canal + aviso de IA
@@ -35,7 +35,7 @@ Chat web ──► /api/web/chat ─────┘     1. Enmascarar cédulas y
 | Configuración (`.env`) | `app/config.py` |
 | Cerebro | `app/brain/` (`assistant`, `router`, `llm_client`, `knowledge`, `formatter`, `messages`, `schemas`) |
 | Canales | `app/channels/` (`web`, `whatsapp`, `dev` solo en desarrollo) |
-| Almacenamiento | `app/storage/` (`history` SQLite, `metrics` SQL Server, `user_id` huella cifrada) |
+| Almacenamiento | `app/storage/` (`history` SQLite, `history_sqlserver` SQL Server, `metrics` SQL Server, `user_id` huella cifrada) |
 | Chat web | `app/static/` (HTML, CSS, JS, Roboto, marked y DOMPurify locales; sin CDN) |
 | Instrucciones del modelo | `prompts/instrucciones_bot.md` (adaptación obligatoria) y `prompts/formato_salida.md` |
 | Conocimiento oficial (**no se modifica**) | `knowledge/` |
@@ -81,6 +81,7 @@ Todas las variables están explicadas en [.env.example](.env.example). Las princ
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Proveedor y modelo (cambiar de modelo = editar el `.env`) |
 | `LLM_MAX_TOKENS`, `LLM_PROMPT_CACHE` | Largo máximo de respuesta (2500) y caché del prompt |
 | `USER_ID_SALT` | Secreto para la huella cifrada de teléfonos y sesiones (no cambiarlo después) |
+| `HISTORY_BACKEND` | Dónde se guarda el historial: `sqlite` (archivo, por defecto) o `sqlserver` (esquema `historial` de ChatbotGH) |
 | `HISTORY_MAX_TURNS`, `HISTORY_RETENTION_DAYS` | Mensajes recordados (6) y días sin uso antes del borrado automático (30) |
 | `METRICS_DB_*`, `METRICS_FALLBACK_PATH` | SQL Server de métricas y archivo de respaldo |
 | `WEB_ACCESS_CODE` | Código para entrar al chat web (vacío = sin código) |
@@ -101,7 +102,9 @@ python -m scripts.compare_models --models anthropic/claude-haiku-5.5   # banco d
 | Script | Para qué |
 |---|---|
 | `scripts/create_metrics_table.sql` | Base `ChatbotGH`, tabla de métricas y 6 vistas de indicadores |
-| `scripts/create_sql_login.sql` | Usuario SQL con solo permiso de insertar métricas (Docker) |
+| `scripts/create_sql_login.sql` | Usuario SQL de la app (Docker): solo insertar métricas |
+| `scripts/create_history_tables.sql` | Esquema `historial` (conversaciones, separado de las métricas), permisos de la app y rol `lectura_indicadores` para Gestión Humana |
+| `scripts/migrate_history_to_sqlserver.py` | Copia el historial de SQLite a SQL Server (`--solo-revisar` para ver sin escribir) |
 | `scripts/resend_metrics.py` | Reenvía a SQL Server las métricas del archivo de respaldo |
 | `scripts/check_demo.py` | Revisión rápida: `.env`, documentos, app, SQL Server, WhatsApp, modelo |
 | `scripts/ping_llm.py` | Prueba mínima de conexión con el modelo |

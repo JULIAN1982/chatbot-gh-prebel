@@ -23,7 +23,7 @@
       <h1>Política de privacidad de Preb-IA</h1>
       <p class="fine-print">Última actualización: 27 de noviembre de 2026</p>
 
-      <!-- Si cambia lo que se guarda o cuánto tiempo (HISTORY_MAX_TURNS, HISTORY_RETENTION_DAYS), actualiza esta página. -->
+      <!-- Si cambia lo que se guarda, dónde o cuánto tiempo (HISTORY_BACKEND, HISTORY_MAX_TURNS, HISTORY_RETENTION_DAYS), actualiza esta página. -->
 
       <h2>1. Qué es Preb-IA</h2>
       <p>
@@ -101,7 +101,10 @@
         </li>
         <li>
           <strong>Almacenamiento:</strong> el historial y las métricas se guardan en el equipo donde corre el
-          prototipo, administrado por el responsable indicado en el punto 2.
+          prototipo, administrado por el responsable indicado en el punto 2, en una base de datos
+          <strong>SQL Server con acceso restringido</strong> (o en un archivo local en el mismo equipo).
+          El <strong>historial de conversación se guarda separado de las estadísticas</strong>: quienes consultan
+          los indicadores de uso solo ven totales por tema y categoría, no las conversaciones.
         </li>
       </ul>
 

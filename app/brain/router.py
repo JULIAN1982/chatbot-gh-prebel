@@ -164,6 +164,10 @@ def delete_done() -> RouterDecision:
     return _delete_reply(msg.WHATSAPP_DELETE_DONE, "borrar mis datos: borrado")
 
 
+def delete_failed() -> RouterDecision:
+    return _delete_reply(msg.DELETE_FAILED, "borrar mis datos: historial no disponible")
+
+
 def delete_cancelled() -> RouterDecision:
     return _delete_reply(msg.WHATSAPP_DELETE_CANCELLED, "borrar mis datos: cancelado")
 

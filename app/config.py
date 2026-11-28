@@ -11,8 +11,9 @@ Uso en cualquier parte del código:
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Carpeta raíz del proyecto (donde están .env, knowledge/, prompts/...).
@@ -43,7 +44,10 @@ class Settings(BaseSettings):
     # Caché de prompt: reutiliza las instrucciones + documentos entre consultas.
     llm_prompt_cache: bool = True
 
-    # --- Historial de conversación (SQLite) ---
+    # --- Historial de conversación ---
+    # sqlite (archivo HISTORY_DB_PATH, por defecto) o sqlserver (base ChatbotGH,
+    # esquema "historial", con la misma conexión que las métricas: METRICS_DB_*).
+    history_backend: Literal["sqlite", "sqlserver"] = "sqlite"
     history_db_path: Path = Path("data/history.db")
     history_max_turns: int = 6  # Mensajes recordados por persona.
     history_retention_days: int = 30  # Días sin escribir tras los cuales se borra el historial.
@@ -79,6 +83,14 @@ class Settings(BaseSettings):
     # --- Enrutador ---
     # Intranet (Prebelnet) a la que se envía a quien pide datos personales.
     intranet_url: str = ""
+
+    @model_validator(mode="after")
+    def _check_history_backend(self) -> "Settings":
+        if self.history_backend == "sqlserver" and not self.metrics_db_server:
+            raise ValueError(
+                "HISTORY_BACKEND=sqlserver necesita METRICS_DB_SERVER (el historial usa la conexión de las métricas)."
+            )
+        return self
 
     @property
     def history_db_file(self) -> Path:

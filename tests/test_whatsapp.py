@@ -346,3 +346,27 @@ def test_confirmation_accepts_yes_and_no_in_any_case_and_accent(text, expected):
 def test_whatsapp_menu_ends_with_delete_hint():
     assert msg.WHATSAPP_MENU.endswith("Para borrar tu conversación, escribe *borrar mis datos*.")
     assert "borrar mis datos" not in msg.WEB_MENU  # En la web hay un botón para eso.
+
+
+# --- "borrar mis datos" cuando el historial no responde -------------------------------------
+
+from app.storage.history import HistoryUnavailable  # noqa: E402
+
+
+def test_delete_command_when_history_is_down_says_it_could_not_delete(env, monkeypatch):
+    start_conversation(env)
+    env.post(text_payload("borrar mis datos", message_id="d1"))
+
+    def fail(user_key):
+        raise HistoryUnavailable("caído")
+
+    monkeypatch.setattr(env.store, "delete_user", fail)
+    env.post(text_payload("sí", message_id="d2"))
+    assert env.sender.sent[-1][1] == msg.DELETE_FAILED
+
+
+def test_delete_command_is_not_offered_without_history(env, monkeypatch):
+    start_conversation(env)
+    monkeypatch.setattr(type(env.store), "available", False, raising=False)
+    env.post(text_payload("borrar mis datos", message_id="d1"))
+    assert env.sender.sent[-1][1] == msg.DELETE_FAILED

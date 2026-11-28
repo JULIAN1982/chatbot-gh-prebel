@@ -30,6 +30,7 @@ from app.brain.router import (
     delete_cancelled,
     delete_confirm,
     delete_done,
+    delete_failed,
     is_delete_command,
     mask_personal_data,
     parse_yes_no,
@@ -38,7 +39,7 @@ from app.brain.router import (
     route,
 )
 from app.brain.schemas import Category, Channel, Classification, Route, Site, StaffType
-from app.storage.history import HistoryStore, UserProfile, now_colombia
+from app.storage.history import HistoryBackend, HistoryUnavailable, UserProfile, now_colombia
 from app.storage.metrics import MetricRow, MetricsRecorder
 from app.storage.user_id import hash_user_id
 
@@ -243,7 +244,7 @@ class Assistant:
     def __init__(
         self,
         llm: LLMClient | None = None,
-        history: HistoryStore | None = None,
+        history: HistoryBackend | None = None,
         user_id_salt: str = "",
         intranet_url: str = "",
         metrics: MetricsRecorder | None = None,
@@ -297,8 +298,12 @@ class Assistant:
                 self._history.set_pending(user_key, None)
                 answer = parse_yes_no(masked)
                 if answer is True:
-                    self._history.delete_user(user_key)
-                    forced = delete_done()
+                    try:
+                        self._history.delete_user(user_key)
+                        forced = delete_done()
+                    except HistoryUnavailable:
+                        logger.warning("No se pudo borrar el historial: la base no responde.")
+                        forced = delete_failed()
                 elif answer is False:
                     forced = delete_cancelled()
                 # Si escribió otra cosa, se cancela y se atiende su mensaje.
@@ -377,6 +382,9 @@ class Assistant:
     ) -> RouterDecision | None:
         # WhatsApp: "borrar mis datos" pide confirmación (SÍ / NO) antes de borrar.
         if channel == Channel.WHATSAPP and user_key and is_delete_command(text):
+            # Sin historial no se podría recordar la confirmación ni borrar nada.
+            if not getattr(self._history, "available", True):
+                return delete_failed()
             return delete_confirm()
         # WhatsApp: la primera vez se pregunta el tipo de personal (una sola vez).
         # Después se responde el mensaje con el que la persona llegó.

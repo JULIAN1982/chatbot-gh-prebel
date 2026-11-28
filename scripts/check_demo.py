@@ -91,6 +91,26 @@ def check_sql(settings: Settings) -> list[Result]:
         return [Result(FAIL, "SQL Server (métricas)", f"no conecta: {str(exc)[:160]}")]
 
 
+def check_history(settings: Settings) -> list[Result]:
+    if settings.history_backend == "sqlite":
+        return [Result(OK, "Historial", f"SQLite ({settings.history_db_file.name})")]
+    from app.storage.metrics import MetricsRecorder
+
+    connect = MetricsRecorder.from_settings(settings).connection_factory
+    try:
+        connection = connect()
+        try:
+            cursor = connection.cursor()
+            cursor.execute("SELECT COUNT(*) FROM historial.usuarios")
+            total = cursor.fetchone()[0]
+        finally:
+            connection.close()
+        return [Result(OK, "Historial", f"SQL Server, esquema historial: {total} persona(s) con memoria")]
+    except Exception as exc:  # noqa: BLE001
+        return [Result(FAIL, "Historial", f"SQL Server no responde o falta el esquema: {str(exc)[:140]} "
+                                          "(¿ejecutaste scripts\\create_history_tables.sql?)")]
+
+
 def check_fallback(settings: Settings) -> list[Result]:
     path = settings.metrics_fallback_file
     pending = 0
@@ -146,6 +166,7 @@ def run(url: str, with_model: bool, settings: Settings | None = None,
             check_knowledge,
             lambda: check_app(url),
             lambda: check_sql(settings),
+            lambda: check_history(settings),
             lambda: check_fallback(settings),
             lambda: check_whatsapp(settings),
         ]

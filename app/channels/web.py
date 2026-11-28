@@ -26,7 +26,7 @@ from app.brain.knowledge import KNOWLEDGE_FILES
 from app.brain.schemas import Category, Channel, Site, StaffType
 from app.channels.deps import get_assistant, get_history
 from app.config import Settings, get_settings
-from app.storage.history import HistoryStore
+from app.storage.history import HistoryBackend, HistoryUnavailable
 from app.storage.user_id import hash_user_id
 
 router = APIRouter(prefix="/api/web", tags=["Chat web"])
@@ -263,9 +263,13 @@ class ForgetResponse(BaseModel):
 def forget(
     session_id: str = Depends(session_id_from_header),
     settings: Settings = Depends(get_settings),
-    history: HistoryStore = Depends(get_history),
+    history: HistoryBackend = Depends(get_history),
 ) -> ForgetResponse:
     """Borra la conversación y el perfil de esta sesión. Las métricas ya son
     anónimas (no guardan el ID de sesión, solo su huella) y se conservan."""
     user_key = hash_user_id(f"web:{session_id}", settings.user_id_salt.get_secret_value())
-    return ForgetResponse(deleted=history.delete_user(user_key))
+    try:
+        return ForgetResponse(deleted=history.delete_user(user_key))
+    except HistoryUnavailable:
+        # Nunca se finge un borrado: la página muestra el error y no borra nada local.
+        raise HTTPException(503, msg.DELETE_FAILED) from None

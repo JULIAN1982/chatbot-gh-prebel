@@ -121,6 +121,17 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
 
 ### Memoria (SQLite)
 
+- **Dónde (`HISTORY_BACKEND`, decisión del usuario 2026-11-27):** `sqlite` por defecto (`data/history.db`) o `sqlserver`, que usa la base ChatbotGH, el **esquema `historial`** (tablas `usuarios`, `mensajes`, `mensajes_procesados`) y la misma conexión que las métricas (`METRICS_DB_*`). Si `sqlserver` no tiene `METRICS_DB_SERVER`, la configuración falla al arrancar.
+  - `app/storage/history_sqlserver.py`: `SqlServerHistoryStore` hace lo mismo que la versión SQLite (contrato `HistoryBackend`). Las fechas se guardan en `DATETIME2` con hora de Colombia, porque pyodbc no lee `DATETIMEOFFSET`.
+  - `ResilientHistory`: si SQL Server falla, el bot responde **sin memoria**. Registra "Historial no disponible…" en la terminal, deja `es_recurrente` vacío, no pregunta el tipo de personal, detecta los duplicados de WhatsApp en memoria y no reintenta durante 60 s. **Borrar con la base caída lanza `HistoryUnavailable`, nunca se finge el borrado:**
+    - web: 503 con `DELETE_FAILED`, y la página no borra nada local;
+    - WhatsApp: responde `DELETE_FAILED` ("No pude borrar tus datos en este momento. Intenta de nuevo en unos minutos.", APROBADO).
+  - `scripts/create_history_tables.sql`:
+    - crea el esquema y las tablas;
+    - da a `chatbot_metricas` SELECT, INSERT, UPDATE y DELETE **solo en `historial`**; en las métricas sigue solo con INSERT;
+    - crea el rol `lectura_indicadores` para Gestión Humana, con SELECT solo en las 6 vistas `dbo.vw_*` y **DENY** en `historial`. El DENY no aplica a administradores.
+  - `scripts/migrate_history_to_sqlserver.py [--solo-revisar] [--origen ruta]`: copia SQLite → SQL Server todo o nada. Salta a las personas que ya están y no borra `history.db`.
+  - Pruebas: los mismos casos corren sobre SQLite y SQL Server. Contra SQL Server solo con `PREBIA_TEST_SQLSERVER=1`, en `tempdb` y un esquema temporal; verificadas por Claude, incluida la copia. **Probado en vivo por el usuario (2026-11-27):** esquema creado, historial copiado, `check_demo` muestra SQL Server, memoria y borrado funcionan y `lectura_indicadores` recibe permiso denegado en `historial`.
 - Historial de los últimos `HISTORY_MAX_TURNS` mensajes por usuario. Se borra solo tras `HISTORY_RETENTION_DAYS` (30) días sin uso. En WhatsApp el usuario se identifica por su número, y en la web por un ID de sesión del navegador.
 - También guarda el tipo de personal y la fecha del primer contacto (para calcular `es_recurrente`).
 - **`es_recurrente` = el primer contacto fue en un día anterior** (hora de Colombia, UTC-5). Varias preguntas el mismo día no cuentan como recurrencia. Aprobado por el usuario como **propuesta**; Gestión Humana debe validarla (anotada en `docs/brechas_documentacion.md`, propuesta A).

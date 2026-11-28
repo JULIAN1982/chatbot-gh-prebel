@@ -32,7 +32,7 @@ from app.brain.messages import TECHNICAL_ERROR_MESSAGE, WHATSAPP_TEXT_ONLY
 from app.brain.schemas import Channel
 from app.channels.deps import get_assistant, get_history
 from app.config import Settings, get_settings
-from app.storage.history import HistoryStore
+from app.storage.history import HistoryBackend
 
 logger = logging.getLogger(__name__)
 
@@ -223,7 +223,7 @@ def get_sender(settings: Settings = Depends(get_settings)) -> WhatsAppSender:
 # --- Atención de un mensaje (en segundo plano) ---------------------------------------
 
 def handle_message(
-    incoming: IncomingMessage, assistant: Assistant, history: HistoryStore, sender: WhatsAppSender
+    incoming: IncomingMessage, assistant: Assistant, history: HistoryBackend, sender: WhatsAppSender
 ) -> None:
     who = mask_phone(incoming.wa_id)
     if not history.claim_message(incoming.message_id):
@@ -273,7 +273,7 @@ async def receive_webhook(
     background: BackgroundTasks,
     settings: Settings = Depends(get_settings),
     assistant: Assistant = Depends(get_assistant),
-    history: HistoryStore = Depends(get_history),
+    history: HistoryBackend = Depends(get_history),
     sender: WhatsAppSender = Depends(get_sender),
 ) -> dict[str, str]:
     """Recibe los avisos de Meta. Responde 200 enseguida y atiende los
