@@ -15,6 +15,61 @@
 - Si Prebel lo aprueba, el despliegue final será en su **servidor local (on-premise)** con Docker. Diseñar pensando en ese paso, sin sobredimensionar el prototipo.
 - **Arquitectura aprobada por el usuario el 2026-11-27** (ver abajo). Avance en "Orden de construcción".
 
+## Estado al 27/11/2026
+
+### Qué funciona (probado en vivo por el usuario)
+
+- **Chat web Preb-IA completo**, en local, en Docker y por ngrok (`https://chivalry-voice-both.ngrok-free.dev`):
+  - portada, código de acceso (opcional) y paso inicial;
+  - conversación con accesos rápidos, etiqueta de categoría y "Fuente oficial";
+  - dictado y lectura en voz alta, alto contraste y teclado;
+  - "Salir y borrar mis datos".
+- **Cerebro:**
+  - modelo Claude Haiku 5.5 vía OpenRouter, con caché de prompt;
+  - enrutador sin IA (menú, derivación, Mi BP, saldo de vacaciones, datos sensibles) y enmascarado de cédulas y teléfonos;
+  - formato por canal y aviso de IA solo en las respuestas del modelo.
+- **Datos:**
+  - métricas en SQL Server (`ChatbotGH`, 6 vistas) con archivo de respaldo;
+  - **historial en SQL Server** (`HISTORY_BACKEND=sqlserver`, esquema `historial`, ya copiado desde SQLite) con borrado a los 30 días sin uso;
+  - rol `lectura_indicadores` para Gestión Humana: ve los indicadores, no las conversaciones.
+- **Privacidad:** `/privacidad` (Ley 1581) con los datos reales del responsable, comando de WhatsApp "borrar mis datos" y botón web.
+- **Docker:** el contenedor queda `healthy` y guarda métricas e historial en SQL Server con el usuario `chatbot_metricas`.
+- **Pruebas:** 272 automáticas (más 7 contra SQL Server con `PREBIA_TEST_SQLSERVER=1`) y banco de 35 preguntas.
+- **WhatsApp, parcial:** webhook verificado, app publicada en Meta y la cuenta de WhatsApp Business suscrita a la app. Los mensajes del celular **llegan** y el bot **responde**, pero Meta no los entrega (ver Pendiente 1).
+
+### Pendiente
+
+1. **Bloqueo de WhatsApp en Meta.** Meta acepta el envío y luego falla con **131031 "Business Account locked"**; `check_demo` muestra `BLOCKED`.
+   - Para ver qué entidad está bloqueada y por qué: `python -m scripts.whatsapp_health 978582708266959`.
+   - Se resuelve en *Business Support Home* de Meta, pidiendo revisión.
+   - Alternativa si no se levanta a tiempo: nueva app con otra cuenta de WhatsApp Business de prueba; luego repetir `docs/guia_whatsapp.md` y `scripts/whatsapp_subscribe.py`.
+   - Cuando funcione: probar la guía en el celular (incluido "borrar mis datos") y marcar el paso 10 ✅.
+2. **Ensayo de la demo con cronómetro**, siguiendo `docs/guion_demo.md`, y anotar en su tabla F.
+3. **Video de respaldo**: la web y, si Meta desbloquea, WhatsApp.
+4. **Presentación para Prebel.** Puede salir de las secciones C, D y G de `docs/guion_demo.md`, la comparación de modelos de este archivo y `docs/brechas_documentacion.md`.
+5. **Opcionales:**
+   - probar en vivo "SQL Server no responde" (punto 8 de las pruebas del historial);
+   - borrar `data/history.db` cuando el historial en SQL Server lleve unos días sin problemas;
+   - `INTRANET_URL` sigue con el valor de ejemplo;
+   - Gestión Humana debe validar las propuestas A, B y C y las brechas.
+
+### Cómo arrancar todo mañana
+
+1. Abre **Docker Desktop**. Revisa que SQL Server esté encendido: `Get-Service MSSQLSERVER` debe decir `Running`.
+2. Si vas a usar WhatsApp: genera un **token nuevo** en Meta (dura 24 horas) y cámbialo en `WHATSAPP_ACCESS_TOKEN` del `.env`.
+3. En la carpeta del proyecto (PowerShell):
+   ```powershell
+   .venv\Scripts\Activate.ps1
+   docker compose up -d          # agrega --build si cambió el código
+   docker compose ps             # debe decir (healthy)
+   ```
+   (Alternativa sin Docker: `docker compose down` y luego `uvicorn app.main:app --reload`.)
+4. En otra terminal: `ngrok http 8000 --url=https://chivalry-voice-both.ngrok-free.dev`
+5. Revisión general: `python -m scripts.check_demo --url https://chivalry-voice-both.ngrok-free.dev`. Todo debe salir ✅, salvo WhatsApp mientras siga el bloqueo y el aviso de `INTRANET_URL`.
+6. ¿Sigue el bloqueo de Meta?: `python -m scripts.whatsapp_health 978582708266959`
+7. Abre http://localhost:8000 (o la URL de ngrok) y, para pruebas, `/docs` (con `DOCKER_APP_ENV=development`).
+8. Para ver la terminal de la app: `docker compose logs -f`. Para apagar: `docker compose down`.
+
 ## Recursos que aporta Prebel
 
 - Una **línea celular** para WhatsApp (se usará después; la demo usa el **número de prueba de Meta**).
