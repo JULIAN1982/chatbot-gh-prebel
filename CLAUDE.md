@@ -89,7 +89,8 @@ Va **solo** al final de las respuestas **redactadas por el modelo** (decisión d
       - SÍ → borra y responde `WHATSAPP_DELETE_DONE`. NO → `WHATSAPP_DELETE_CANCELLED`. Cualquier otro mensaje cancela y se responde normalmente.
       - Se atiende antes de la pregunta del tipo de personal. Sin aviso de IA. Métrica `menu_saludo` / `menu` con el tema "borrar mis datos: …".
     - La política (`/privacidad`, sección 6 `#borrado`) explica ambas cosas; hay pruebas que comparan los 30 días y los 6 mensajes con la configuración.
-    - `WHATSAPP_TEXT_ONLY` está APROBADO. `WHATSAPP_DELETE_CONFIRM`, `WHATSAPP_DELETE_DONE` y `WHATSAPP_DELETE_CANCELLED` están en BORRADOR.
+    - `WHATSAPP_TEXT_ONLY`, `WHATSAPP_DELETE_CONFIRM`, `WHATSAPP_DELETE_DONE` y `WHATSAPP_DELETE_CANCELLED` están APROBADOS. La confirmación acepta sí o no sin importar mayúsculas ni tilde ("si", "SI", "Sí", "no", "NO"…).
+    - El menú de WhatsApp termina con "Para borrar tu conversación, escribe *borrar mis datos*." (APROBADO). El menú web no lo lleva, porque tiene un botón para eso.
 
 ### Piezas del cerebro (`app/brain/`)
 
@@ -249,7 +250,7 @@ Ajustes tras la comparación:
 - En WhatsApp, respuestas concisas.
 - Se quitó "50 smlmv" de `credito_vivienda`, porque la pregunta solo pide tasa y plazo.
 - `traslado_eps` sigue exigiendo "1 año".
-- Paso 9b: se agregó el caso de seguimiento `auxilio_educativo_posgrado_seguimiento` ("¿Y para posgrado?" después del auxilio educativo). Se espera no disponible y ninguna cifra del auxilio educativo, porque el documento no menciona posgrado. El banco ahora tiene **35 preguntas** y admite `preguntas_previas`: `compare_models` las hace antes, en la misma conversación, con un historial temporal.
+- Paso 9b: se agregó el caso de seguimiento `auxilio_educativo_posgrado_seguimiento` (✅ 1/1 con Haiku 5.5, confirmado por el usuario) ("¿Y para posgrado?" después del auxilio educativo). Se espera no disponible y ninguna cifra del auxilio educativo, porque el documento no menciona posgrado. El banco ahora tiene **35 preguntas** y admite `preguntas_previas`: `compare_models` las hace antes, en la misma conversación, con un historial temporal.
 
 Verificación final (2026-11-27): con `LLM_MAX_TOKENS=2500`, Haiku respondió completas las 6 preguntas afectadas (6/6). La primera consulta escribe el caché (≈ $0,005) y las siguientes lo leen (≈ $0,001 cada una).
 - Cambiar de proveedor o de modelo = editar `LLM_BASE_URL`, `LLM_API_KEY` y `LLM_MODEL` en el `.env`.
@@ -292,8 +293,9 @@ app/channels/   whatsapp.py, web.py
 app/static/     portada y chat Preb-IA (html, css, js, avatar, fuentes)
 prompts/        instrucciones_bot.md, formato_salida.md
 scripts/        create_metrics_table.sql (tabla + vistas), resend_metrics.py
-tests/          preguntas_prueba.md + script del banco de pruebas
-docs/           brechas_documentacion.md
+tests/          banco_preguntas.json + pruebas automáticas (pytest)
+docs/           brechas_documentacion.md, guia_whatsapp.md, guia_docker.md, guion_demo.md, ícono 1024
+README.md, Dockerfile, docker-compose.yml, .dockerignore
 data/           (no se sube) history.db, metrics_fallback.jsonl
 ```
 
@@ -312,8 +314,8 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 8 | Métricas SQL Server + respaldo + vistas | ✅ Hecho (prueba en vivo OK: filas en SQL Server, respaldo y reenvío) |
 | 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | ✅ Hecho: (a), (b) y (c) probados en vivo y textos aprobados |
 | 10 | WhatsApp (número de prueba de Meta + ngrok) | 🟡 Código listo (235 pruebas OK). En vivo: webhook verificado, app publicada, los mensajes del celular llegan y el bot responde. **Entrega pendiente:** Meta acepta el envío pero falla con **131031 "Business Account locked"**, un bloqueo de Meta que el usuario está resolviendo aparte. Falta: entrega en el celular, pruebas de la guía y de "borrar mis datos", y aprobación de los 3 textos de borrado |
-| 11 | Docker | ✅ Hecho: el contenedor queda healthy con la configuración del usuario (prueba aislada de Claude: driver, SQL Server, /app/data). Falta confirmar una métrica del chat web desde Docker en SQL Server |
-| 12 | Ensayo de la demo + README | Pendiente |
+| 11 | Docker | ✅ Hecho: el contenedor queda healthy con la configuración del usuario y la métrica del chat web llega a SQL Server desde Docker (confirmado por el usuario) |
+| 12 | Ensayo de la demo + README | 🟡 Listos `README.md`, `docs/guion_demo.md` y `scripts/check_demo.py` (probado con la configuración real: todo ✅ salvo WhatsApp BLOCKED por Meta e INTRANET_URL de ejemplo). Falta el ensayo con cronómetro del usuario |
 
 ## Convenciones de código
 

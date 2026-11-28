@@ -41,18 +41,18 @@ WHATSAPP_TEXT_ONLY = (
 )
 
 # --- WhatsApp: "borrar mis datos" ----------------------------------------------
-# La primera frase es la confirmación APROBADA del botón web
-# "Salir y borrar mis datos"; el resto es BORRADOR.
+# La primera frase es la confirmación aprobada del botón web
+# "Salir y borrar mis datos". Los tres textos están APROBADOS (2026-11-27).
 DELETE_CONFIRMATION = "Se borrará tu conversación. Solo se conservan estadísticas anónimas de uso."
 
-# BORRADOR
+# APROBADO (2026-11-27)
 WHATSAPP_DELETE_CONFIRM = (
     f"{DELETE_CONFIRMATION}\n\n"
     "¿Quieres continuar? Responde *SÍ* para borrar o *NO* para cancelar."
 )
-# BORRADOR
+# APROBADO (2026-11-27)
 WHATSAPP_DELETE_DONE = "Listo, tu conversación se borró. Si me vuelves a escribir, empezaremos desde cero."
-# BORRADOR
+# APROBADO (2026-11-27)
 WHATSAPP_DELETE_CANCELLED = "Listo, no borré nada. ¿En qué te puedo ayudar?"
 
 # Frase del menú inicial que exige el prompt (instrucciones_bot.md).
@@ -72,7 +72,9 @@ WHATSAPP_MENU = (
     "4. Mi Business Partner (BP)\n"
     "5. Hablar con alguien de Gestión Humana\n\n"
     "Escribe el número de una opción o tu pregunta.\n\n"
-    f"{SCOPE_REMINDER}"
+    f"{SCOPE_REMINDER}\n\n"
+    # APROBADO (2026-11-27)
+    "Para borrar tu conversación, escribe *borrar mis datos*."
 )
 
 # APROBADO (2026-11-27) (en la web las opciones son botones)

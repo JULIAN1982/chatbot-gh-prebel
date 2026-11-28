@@ -333,3 +333,16 @@ def test_send_response_same_number_has_no_warning(caplog):
     with caplog.at_level(logging.INFO, logger="app.channels.whatsapp"):
         whatsapp.log_send_response(PHONE, response)
     assert "cambió el número" not in caplog.text
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("si", True), ("SI", True), ("Si", True), ("sí", True), ("SÍ", True), ("Sí.", True),
+    ("no", False), ("NO", False), ("No", False),
+])
+def test_confirmation_accepts_yes_and_no_in_any_case_and_accent(text, expected):
+    assert parse_yes_no(text) is expected
+
+
+def test_whatsapp_menu_ends_with_delete_hint():
+    assert msg.WHATSAPP_MENU.endswith("Para borrar tu conversación, escribe *borrar mis datos*.")
+    assert "borrar mis datos" not in msg.WEB_MENU  # En la web hay un botón para eso.
