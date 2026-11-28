@@ -1,0 +1,37 @@
+# Preb-IA con Docker Compose.
+#
+#   docker compose up -d --build   → construye la imagen y arranca en segundo plano
+#   docker compose logs -f         → ver la terminal de la app (Ctrl+C para salir)
+#   docker compose down            → detener
+#
+# Las variables salen del mismo .env que usas en local. Las que cambian dentro
+# de Docker se definen abajo, en "environment" (tienen prioridad sobre el .env).
+
+services:
+  prebia:
+    build: .
+    image: prebia:latest
+    container_name: prebia
+    env_file: .env
+    environment:
+      # Por defecto sin la ruta de pruebas /dev. Para la demo puedes poner
+      # DOCKER_APP_ENV=development en el .env.
+      APP_ENV: ${DOCKER_APP_ENV:-production}
+      # Desde el contenedor, "localhost" es el propio contenedor; el SQL Server
+      # de tu PC (o del servidor de Prebel) se alcanza como host.docker.internal.
+      # La autenticación de Windows no funciona aquí: se usa un usuario SQL.
+      METRICS_DB_SERVER: ${DOCKER_METRICS_DB_SERVER:-host.docker.internal}
+      METRICS_DB_USER: ${DOCKER_METRICS_DB_USER:-}
+      METRICS_DB_PASSWORD: ${DOCKER_METRICS_DB_PASSWORD:-}
+      METRICS_DB_DRIVER: ODBC Driver 18 for SQL Server
+      # Historial y respaldo de métricas dentro del volumen ./data.
+      HISTORY_DB_PATH: /app/data/history.db
+      METRICS_FALLBACK_PATH: /app/data/metrics_fallback.jsonl
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    extra_hosts:
+      # En Docker Desktop ya existe; en un servidor Linux hay que declararlo.
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

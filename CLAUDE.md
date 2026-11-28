@@ -256,6 +256,26 @@ Verificación final (2026-11-27): con `LLM_MAX_TOKENS=2500`, Haiku respondió co
 - **Caché de prompt activo** (`LLM_PROMPT_CACHE=true`, desde el paso 3). El system prompt (instrucciones + 4 documentos, unos 35.000 tokens reales) se cachea. Claude y Gemini llevan la marca `cache_control`, que pone `llm_client.py`. OpenAI y DeepSeek cachean solos, y Gemma no tiene caché. Para no romper el caché, el contenido fijo va siempre primero y los datos de cada conversación (contexto, historial) van al final, en los mensajes de usuario. `/dev/ask` muestra `cached_tokens`, `cache_write_tokens` y `cost_usd`.
 - **Nunca abrir ni leer el `.env` del usuario.** Las pruebas que llaman al modelo las ejecuta el usuario, salvo que autorice otra cosa.
 
+## Docker (paso 11)
+
+- `Dockerfile`:
+  - Base `python:3.13-slim-bookworm`, porque Microsoft publica el driver ODBC para Debian 12.
+  - Instala `msodbcsql18`, `unixodbc` y `libgssapi-krb5-2`. Sin esta última, el driver falla con "Can't open lib … file not found".
+  - Corre con el usuario `prebia`, sin privilegios.
+  - Copia solo `app`, `prompts`, `knowledge`, `scripts` y `requirements.txt`. `.dockerignore` excluye `.env`, `data/`, `.venv/`, `tests/` y `docs/`.
+  - Tiene `HEALTHCHECK` sobre `/health` y arranca uvicorn con un solo proceso y `--proxy-headers`.
+- `docker-compose.yml`:
+  - Lee el mismo `.env` (`env_file`) y sobrescribe lo que cambia dentro de Docker:
+    - `METRICS_DB_SERVER=host.docker.internal`, salvo que se defina `DOCKER_METRICS_DB_SERVER`.
+    - Usuario SQL desde `DOCKER_METRICS_DB_USER` y `DOCKER_METRICS_DB_PASSWORD`.
+    - `ODBC Driver 18`, porque la autenticación de Windows no sirve en Linux.
+    - Rutas en `/app/data`.
+    - `APP_ENV=production` por defecto (`DOCKER_APP_ENV`).
+  - Volumen `./data:/app/data`, `extra_hosts` `host-gateway` y `restart: unless-stopped`.
+- `scripts/create_sql_login.sql`: crea el login `chatbot_metricas` con **solo `INSERT`** sobre `dbo.metricas_interacciones`. La clave se pasa con `sqlcmd -v APP_PASSWORD=...` y nunca queda en el archivo.
+- PC del usuario: SQL Server ya tiene modo mixto y TCP 1433, y el contenedor alcanza `host.docker.internal:1433`.
+- Guía: `docs/guia_docker.md`.
+
 ## Stack técnico
 
 - **Python 3.11+** (en el PC del usuario: 3.13), **FastAPI**
@@ -292,7 +312,7 @@ data/           (no se sube) history.db, metrics_fallback.jsonl
 | 8 | Métricas SQL Server + respaldo + vistas | ✅ Hecho (prueba en vivo OK: filas en SQL Server, respaldo y reenvío) |
 | 9 | Chat web Preb-IA: (a) portada, acceso, tipo de personal y sede; (b) chat, accesos rápidos, etiqueta y fuente; (c) voz, alto contraste, teclado, borrar datos | ✅ Hecho: (a), (b) y (c) probados en vivo y textos aprobados |
 | 10 | WhatsApp (número de prueba de Meta + ngrok) | 🟡 Código listo (235 pruebas OK). En vivo: webhook verificado, app publicada, los mensajes del celular llegan y el bot responde. **Entrega pendiente:** Meta acepta el envío pero falla con **131031 "Business Account locked"**, un bloqueo de Meta que el usuario está resolviendo aparte. Falta: entrega en el celular, pruebas de la guía y de "borrar mis datos", y aprobación de los 3 textos de borrado |
-| 11 | Docker | Pendiente |
+| 11 | Docker | ✅ Hecho: el contenedor queda healthy con la configuración del usuario (prueba aislada de Claude: driver, SQL Server, /app/data). Falta confirmar una métrica del chat web desde Docker en SQL Server |
 | 12 | Ensayo de la demo + README | Pendiente |
 
 ## Convenciones de código

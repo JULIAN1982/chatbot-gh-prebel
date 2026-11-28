@@ -1,0 +1,28 @@
+# Lo que NO entra a la imagen de Docker.
+
+# Secretos: las variables las pasa docker compose al arrancar.
+.env
+.env.*
+!.env.example
+
+# Datos locales (historial, métricas de respaldo, reportes): van en el volumen.
+data/
+
+# Entorno de desarrollo
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.gitignore
+.vscode/
+.claude/
+
+# No se necesitan para correr la app
+tests/
+docs/
+Dockerfile
+docker-compose.yml
+.dockerignore
+CLAUDE.md
