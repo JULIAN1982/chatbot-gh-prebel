@@ -47,6 +47,16 @@ Chat web ──► /api/web/chat ─────┘     1. Enmascarar cédulas y
 - Una clave de **OpenRouter** (u otro proveedor compatible con la API de OpenAI).
 - Para WhatsApp: una app de **Meta for Developers** y **ngrok** (o un dominio HTTPS propio).
 
+## Repositorio
+
+Código en GitHub (privado): <https://github.com/JULIAN1982/chatbot-gh-prebel>
+
+```powershell
+git clone https://github.com/JULIAN1982/chatbot-gh-prebel.git
+```
+
+El `.env` (claves) y la carpeta `data/` (historial y métricas locales) **no** están en el repositorio: cada equipo crea su propio `.env` a partir de `.env.example`.
+
 ## Puesta en marcha (local)
 
 ```powershell
